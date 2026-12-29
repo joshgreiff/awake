@@ -20,7 +20,7 @@ import { FirstPersonController, type SeatState } from './controls';
 import { createFire, type FireBuild } from './fire';
 import { createForest } from './forest';
 import { createHollow, type HollowBuild } from './hollow';
-import { ColliderGrid, MOON_DIR, nearestSeat, seatPose, type Seat } from './layout';
+import { ColliderGrid, MOON_DIR, TRAIL, nearestSeat, seatPose, type Seat } from './layout';
 import { createSky, SKY, type SkyBuild } from './sky';
 import { createSkylight, type Skylight } from './skylight';
 import { Story, type Interaction, type Whisper } from './story';
@@ -188,40 +188,66 @@ export class ClearingEngine {
   private cabin?: ReturnType<typeof createCabin>;
   private inside = false;
 
-  private outside = { x: 0, z: 0, yaw: 0, pitch: 0 };
+
   private windowCamera = new PerspectiveCamera();
 
   get atHatch() {
-    const {x,z}=this.controller.position, hatch=this.hollow.panelSpot;
-    return !this.inside && Math.hypot(x-hatch.x,z-hatch.z)<2.5;
+    const {x,z}=this.controller.position;
+    if (this.inside) return x < -0.94 && Math.abs(z-1.55)<0.6;
+    const hatch=this.hollow.hatch;
+    return Math.hypot(x-hatch.x,z-hatch.z)<2.15;
   }
 
   get atTable() {
     const {x,z}=this.controller.position;
-    return this.inside && Math.hypot(x,z)<2.02;
+    return this.inside && !this.atHatch && Math.hypot(x,z)<1.32;
   }
 
-  goToHatch() {
-    const {x,z}=this.hollow.panelSpot;
-    const angle=Math.atan2(x-25.5,z-7.5);
-    this.controller.teleport(x,z,angle,-0.21);
+  // Guide players along the worn trail and around the nose, never through the hull.
+  bearing(destination: 'ship'|'fire'|'exit'|'table') {
+    const {x,z}=this.controller.position;
+    const end = destination==='exit' ? {x:-1.74,z:1.55} :
+      destination==='table'||destination==='fire' ? {x:0,z:0} : this.hollow.landing;
+    let next=end;
+    if (!this.inside) {
+      const path=[...TRAIL,{x:22,z:9.8},{x:25,z:11.1}];
+      if (destination==='fire') path.reverse();
+      next=path.find(w=>destination==='fire'?w.x<x-1:w.x>x+1)??end;
+    } else if (destination==='exit' && (z<0.55 || (x>0.2 && z<1.47) || (x>=0 && x<0.85 && z<1.32))) {
+      next={x:x>=0?1.4:-1.4,z:1.95};
+    }
+    const yaw=Math.atan2(x-next.x,z-next.z);
+    return {angle:this.controller.yaw-yaw,distance:Math.hypot(x-end.x,z-end.z)};
   }
 
-  setCabin(on: boolean): void {
+  setCabin(on: boolean): boolean {
     const c=this.controller;
-    if(on===this.inside || c.state!=='walking') return;
-    if(on) this.outside={...c.position,yaw:c.yaw,pitch:c.pitch};
+    if(on===this.inside || c.state!=='walking' || !this.atHatch || this.paused) return false;
+    if (on && !this.cabin) this.cabin = createCabin();
     c.indoors=on;
-    if(on) c.teleport(0,2.47,0,-0.12);
+    if(on) c.teleport(-1.38,1.55,-0.72,-0.12);
     else {
-      const {x,z,yaw,pitch}=this.outside;
-      c.teleport(x,z,yaw,pitch);
+      const {landing,hatch}=this.hollow;
+      c.teleport(landing.x,landing.z,Math.atan2(hatch.x-landing.x,hatch.z-landing.z),-0.07);
     }
     c.clearInput();
     this.audio?.chime(0.3);
-    if (on && !this.cabin) this.cabin = createCabin();
-    this.inside = on;
+    this.hollow.hull.visible=!on;
+    this.inside=on;
     this.setPaused(false);
+    return true;
+  }
+
+  private windowView() {
+    const view=this.windowCamera;
+    const hull=this.hollow.hull;
+    const yaw=hull.rotation.y+Math.PI/2;
+    view.copy(this.camera);
+    // Map local forward (-Z) to the ship's nose (-X), keeping the horizon level.
+    view.position.x*=0.6;
+    view.position.applyAxisAngle(new Vector3(0,1,0),yaw).add(hull.position);
+    view.rotation.y+=yaw;
+    return view;
   }
 
   setAudio(audio: ClearingAudio | null): void {
@@ -416,13 +442,7 @@ export class ClearingEngine {
     });
     this.updateInteraction();
 
-    // The forward window looks back over the live fire, with parallax as you walk.
-    const view=this.inside ? this.windowCamera : this.camera;
-    if(this.inside){
-      view.copy(this.camera);
-      view.position.z+=7;
-      view.position.y+=1.25;
-    }
+    const view=this.inside ? this.windowView() : this.camera;
     this.fire.update(t, dt, view);
     this.sky.update(t, dt, view);
     this.skylight.update(t, dt, view);
@@ -459,7 +479,7 @@ export class ClearingEngine {
   private updateInteraction(): void {
     if (this.inside) {
       this.interaction=null;
-      const cue=this.atTable?'Open Master Vision':'Walk toward the stars';
+      const cue=this.atHatch?'Exit ship':this.atTable?'Open Master Vision':'Walk toward the stars';
       if (cue!==this.cue) this.opts.onNearInteraction(cue);
       this.cue=cue;
       return;
@@ -467,7 +487,7 @@ export class ClearingEngine {
     const canAct = this.exploring && !this.paused && this.controller.state === 'walking';
     const pos = this.controller.position;
     const next = canAct ? this.story.nearest(pos.x, pos.z) : null;
-    const cue = canAct && this.atHatch && (!next || next.id==='panel') ? 'Enter the ship' : next?.label ?? '';
+    const cue = canAct && this.atHatch ? 'Enter the ship' : next?.label ?? '';
     if(cue!==this.cue) this.opts.onNearInteraction(cue||null);
     this.cue=cue;
     this.interaction = next;

@@ -38,7 +38,10 @@ export default function ClearingRoute() {
   const [quality, setQuality] = useState<QualityMode>('auto');
   const [vision,setVision] = useState(false);
   const [inCabin, setInCabin] = useState(false);
-  const [locked, setLocked] = useState(false);
+  const [guide,setGuide] = useState<'ship'|'fire'|'exit'|'table'|null>(null);
+  const arrow = useRef<HTMLSpanElement>(null);
+  const range = useRef<HTMLSpanElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
   const [hasMoved, setHasMoved] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [instructionsGone, setInstructionsGone] = useState(false);
@@ -61,8 +64,6 @@ export default function ClearingRoute() {
   const audioRef = useRef<ClearingAudio | null>(null);
   const viewRef = useRef(view);
   viewRef.current = view;
-  const seatStateRef = useRef(seatState);
-  seatStateRef.current = seatState;
   const journalOpenRef = useRef(journalOpen);
   journalOpenRef.current = journalOpen;
   const showHelpRef = useRef(showHelp);
@@ -88,7 +89,7 @@ export default function ClearingRoute() {
         quality,
         touch,
         reducedMotion,
-        onLockChange: setLocked,
+        onLockChange: () => {},
         onFirstMove: () => setHasMoved(true),
         onContextLost: () => {
           setStillReason('lost');
@@ -116,6 +117,8 @@ export default function ClearingRoute() {
       engineRef.current = null;
       setNearSeat(false);
       setSeatState('walking');
+      setGuide(null);
+      setShowHelp(false);
       setInCabin(false);
       setVision(false);
       setJournalOpen(false);
@@ -222,19 +225,43 @@ export default function ClearingRoute() {
     setView('intro');
   }, []);
 
+  const setMenu = useCallback((open:boolean) => {
+    if(viewRef.current!=='exploring') return;
+    showHelpRef.current=open;
+    setShowHelp(open);
+    const engine=engineRef.current;
+    engine?.setPaused(open);
+    if(!open && !touch) engine?.requestLock();
+  },[touch]);
+
+  useEffect(()=>{
+    if(showHelp) menu.current?.querySelector('button')?.focus();
+  },[showHelp]);
+
+  useEffect(()=>{
+    if (!guide || showHelp || journalOpen || vision || view!=='exploring') return;
+    const update=()=>{
+      const engine=engineRef.current;
+      if(!engine || !arrow.current || !range.current) return;
+      const {angle,distance}=engine.bearing(guide);
+      arrow.current.style.transform='rotate('+angle+'rad)';
+      range.current.textContent=Math.ceil(distance)+' m';
+      if ((guide==='fire' && distance<3.7) || (guide==='table' && engine.atTable)
+        || ((guide==='ship'||guide==='exit') && engine.atHatch)) setGuide(null);
+    };
+    update();
+    const timer=window.setInterval(update,60);
+    return ()=>window.clearInterval(timer);
+  },[guide,showHelp,journalOpen,vision,view]);
+
   const toggleCabin = useCallback(() => {
-    const engine = engineRef.current;
-    if (!engine || journalOpenRef.current || viewRef.current !== 'exploring' || engine.seatState!=='walking') return;
-    setShowHelp(false);
-    if (!inCabin && !engine.atHatch) {
-      engine.goToHatch();
-    } else {
-      if (!inCabin) engine.primaryAction();
-      engine.setCabin(!inCabin);
-      setInCabin(!inCabin);
-    }
-    if (!touch && !engine.isLocked) engine.requestLock();
-  }, [inCabin, touch]);
+    const engine=engineRef.current;
+    if(!engine?.setCabin(!inCabin)) return;
+    if (!reducedMotion) containerRef.current?.animate([{opacity:0},{opacity:1}],{duration:380,easing:'ease-out'});
+    setInCabin(!inCabin);
+    setGuide(inCabin?'fire':'table');
+    if(!touch && !engine.isLocked) engine.requestLock();
+  },[inCabin,touch,reducedMotion]);
 
   const leaveVision = () => {
     setVision(false);
@@ -278,15 +305,15 @@ export default function ClearingRoute() {
   const toggleSeat = useCallback(() => {
     const engine=engineRef.current;
     if (!engine) return;
+    if (engine.atHatch) { toggleCabin(); return; }
     if (inCabin) {
       if (engine.atTable) {
         engine.setPaused(true);
         setShowHelp(false);
         setVision(true);
       }
-    } else if(engine.atHatch && interaction==='Enter the ship') toggleCabin();
-    else engine.primaryAction();
-  }, [inCabin,toggleCabin,interaction]);
+    } else engine.primaryAction();
+  }, [inCabin,toggleCabin]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -299,15 +326,21 @@ export default function ClearingRoute() {
         return;
       }
       if (isEditableTarget(e.target) || e.repeat) return;
-      const seated = seatStateRef.current === 'seated' || seatStateRef.current === 'sitting';
-      if (e.code === 'KeyM') toggleSound();
-      else if (e.code === 'KeyC') toggleCabin();
-      else if (e.code === 'KeyH' || e.key === '?') setShowHelp((v) => !v);
-      else if (e.code === 'Escape') {
-        if (showHelpRef.current) setShowHelp(false);
-        else if (inCabin && !locked) toggleCabin();
-        else if (seated && !locked) engineRef.current?.stand();
-      } else if (e.code === 'KeyF' && viewRef.current === 'exploring') {
+      if (viewRef.current==='exploring' && ['KeyM','KeyH','Tab','Escape'].includes(e.code)) {
+        e.preventDefault();
+        setMenu(!showHelpRef.current);
+        return;
+      }
+      if (showHelpRef.current) {
+        const items=Array.from(menu.current?.querySelectorAll<HTMLElement>('button,a')??[]);
+        if (items.length && ['ArrowUp','ArrowDown','KeyS','KeyW'].includes(e.code)) {
+          e.preventDefault();
+          const index=items.indexOf(document.activeElement as HTMLElement);
+          items[(index+(['ArrowUp','KeyW'].includes(e.code)?-1:1)+items.length)%items.length].focus();
+        }
+        return;
+      }
+      if (e.code === 'KeyF' && viewRef.current === 'exploring') {
         e.preventDefault();
         toggleSeat();
       } else if (e.code === 'KeyJ' && viewRef.current === 'exploring') {
@@ -318,7 +351,7 @@ export default function ClearingRoute() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [toggleSound, stepIn, support, forced3D, closeJournal, openJournal, toggleSeat, toggleCabin, inCabin, locked, vision]);
+  }, [toggleSound, stepIn, support, forced3D, closeJournal, openJournal, toggleSeat, setMenu, vision]);
 
   const cycleQuality = () => {
     setQuality((q) => (q === 'auto' ? 'high' : q === 'high' ? 'low' : 'auto'));
@@ -338,14 +371,14 @@ export default function ClearingRoute() {
       </span>
       <span aria-hidden>·</span>
       <span>mouse to look</span>
-      <span aria-hidden>·</span><span>C to find the ship</span>
+      <span aria-hidden>·</span><span>M for menu and directions</span>
       <span aria-hidden>·</span>
       <span>
         <kbd className="clearing-kbd">Shift</kbd> wander faster
       </span>
       <span aria-hidden>·</span>
       <span>
-        <kbd className="clearing-kbd">Esc</kbd> free the cursor
+        <kbd className="clearing-kbd">F</kbd> interact
       </span>
     </>
   );
@@ -361,54 +394,15 @@ export default function ClearingRoute() {
       <div className="clearing-grain" />
 
       <div className="clearing-ui pointer-events-none absolute inset-0">
-        {view === 'exploring' && !journalOpen && !showHelp && (
-          <div className="pointer-events-auto absolute left-3 top-14 flex flex-col gap-2 text-xs sm:left-5 sm:top-16 sm:flex-row sm:text-sm">
-            {seatState==='walking' && <button type="button" onClick={toggleCabin} className="clearing-button rounded-full px-3 py-1.5" aria-pressed={inCabin}>
-              {inCabin ? 'Leave ship' : interaction==='Enter the ship' ? 'Enter ship' : 'Go to ship'}
-            </button>}
-            {<button type="button" onClick={openJournal} className="clearing-button rounded-full px-3 py-1.5">Journal</button>}
-          </div>
-        )}
-        <div className="pointer-events-auto absolute right-3 top-3 flex items-center gap-2 text-xs sm:right-5 sm:top-5 sm:text-sm">
-          <button
-            type="button"
-            onClick={toggleSound}
-            className="clearing-button flex items-center gap-2 rounded-full px-3 py-1.5"
-            aria-pressed={soundOn}
-            aria-label={soundOn ? 'Turn sound off' : 'Turn sound on'}
-          >
-            <SoundIcon on={soundOn} />
-            <span>{soundOn ? 'Sound on' : 'Sound off'}</span>
+        {view === 'exploring' && !vision && !journalOpen && !showHelp && <>
+          <button type="button" onClick={()=>setMenu(true)} className="clearing-button pointer-events-auto absolute right-4 top-4 rounded-full px-4 py-2 text-sm">
+            {touch?'Menu':'M  ·  Menu'}
           </button>
-          {view !== 'still' && (
-            <button
-              type="button"
-              onClick={cycleQuality}
-              className="clearing-button rounded-full px-3 py-1.5"
-              title="Visual quality"
-            >
-              {QUALITY_LABELS[quality]}
-            </button>
-          )}
-          {view === 'exploring' && (
-            <button
-              type="button"
-              onClick={() => setShowHelp((v) => !v)}
-              className="clearing-button rounded-full px-3 py-1.5"
-              aria-expanded={showHelp}
-              aria-label="How to move"
-            >
-              ?
-            </button>
-          )}
-        </div>
-
-        <a
-          href="/"
-          className="clearing-button pointer-events-auto absolute left-3 top-3 rounded-full px-3 py-1.5 text-xs no-underline sm:left-5 sm:top-5 sm:text-sm"
-        >
-          ← Awake
-        </a>
+          {guide && <div className="clearing-hint absolute top-4 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full px-3 py-1 text-sm">
+            <span ref={arrow} className="inline-block text-xl text-[#ffce84]">↑</span>
+            {{ship:'Ship',fire:'Fire',exit:'Exit',table:'Table'}[guide]} <span ref={range} />
+          </div>}
+        </>}
 
         {view === 'intro' && (
           <div className="clearing-intro-bg clearing-fade pointer-events-auto absolute inset-0 flex items-end justify-center px-6 pb-8 sm:pb-12">
@@ -463,7 +457,7 @@ export default function ClearingRoute() {
                   <SoundIcon on={soundOn} />
                   {soundOn ? 'Sound is on' : 'Turn on sound'}
                 </button>
-                <span className="text-xs text-[#f3eadb]/50">Best with headphones. Press M anytime.</span>
+                <span className="text-xs text-[#f3eadb]/50">Best with headphones.</span>
               </div>
 
               <div className="flex flex-wrap justify-center gap-x-2 gap-y-1 text-xs text-[#f3eadb]/60">
@@ -486,14 +480,14 @@ export default function ClearingRoute() {
         {vision && <MasterVision exit={leaveVision} />}
         {view === 'exploring' && inCabin && !vision && !journalOpen && !showHelp && (
           <div className="absolute inset-x-0 bottom-[7%] text-center text-sm text-[#e8fff4]">
-            {interaction==='Open Master Vision' ?
+            {interaction==='Open Master Vision' || interaction==='Exit ship' ?
               <button type="button" onClick={toggleSeat} className="pointer-events-auto rounded-full border border-[#82dbba] bg-[#06171b] px-5 py-3">
-                {touch?'':'F  ·  '}Open Master Vision
-              </button> : <span className="clearing-hint rounded-full px-5 py-3">Walk toward the stars</span>}
+                {touch?'':'F  ·  '}{interaction}
+              </button> : <span className="clearing-hint rounded-full px-5 py-3">Walk to the stars or the amber exit</span>}
           </div>
         )}
 
-        {whisper && !inCabin && (
+        {whisper && !inCabin && !showHelp && (
           <div
             className="clearing-whisper-wrap absolute inset-x-0 flex justify-center px-6"
             style={{ opacity: whisperShown ? 1 : 0 }}
@@ -571,39 +565,23 @@ export default function ClearingRoute() {
         )}
 
         {view === 'exploring' && showHelp && (
-          <div className="pointer-events-auto absolute inset-0 flex items-center justify-center px-6">
-            <div className="clearing-hint max-w-sm rounded-2xl px-6 py-5 text-sm text-[#f3eadb]/85">
-              <h2 className="mb-3 text-base font-medium text-[#fbf2e4]">Moving around</h2>
-              {touch ? (
-                <ul className="space-y-1.5">
-                  <li>Hold and drag on the left half of the screen to walk.</li>
-                  <li>Drag on the right half to look around.</li>
-                  <li>Walk up to a log by the fire to sit and write.</li>
-                </ul>
-              ) : (
-                <ul className="space-y-1.5">
-                  <li><kbd className="clearing-kbd">W A S D</kbd> or arrow keys to walk</li>
-                  <li>Move the mouse to look. Click the scene to resume after Esc.</li>
-                  <li><kbd className="clearing-kbd">Q</kbd> <kbd className="clearing-kbd">E</kbd> or ← → to turn without a mouse</li>
-                  <li><kbd className="clearing-kbd">Shift</kbd> to wander faster</li>
-                  <li><kbd className="clearing-kbd">F</kbd> near a log to sit by the fire, again to stand, or to look at something closely</li>
-                  <li><kbd className="clearing-kbd">J</kbd> to open your journal</li>
-                  <li><kbd className="clearing-kbd">C</kbd> go to the ship or leave it</li>
-                  <li><kbd className="clearing-kbd">Esc</kbd> to free the cursor, then to stand</li>
-                </ul>
-              )}
-              <ul className="mt-3 space-y-1.5 text-[#f3eadb]/65">
-                <li><kbd className="clearing-kbd">M</kbd> sound on or off</li>
-                <li><kbd className="clearing-kbd">H</kbd> show or hide this</li>
-              </ul>
-              <div className="mt-4 flex gap-3">
-                <button type="button" onClick={() => setShowHelp(false)} className="clearing-button rounded-full px-4 py-1.5">
-                  Back to the fire
-                </button>
-                <button type="button" onClick={openStill} className="clearing-button rounded-full px-4 py-1.5 text-[#f3eadb]/70">
-                  Still view
-                </button>
+          <div className="pointer-events-auto absolute inset-0 flex items-center justify-center bg-[#03101c99] p-4 backdrop-blur-sm">
+            <div ref={menu} role="dialog" aria-modal="true" aria-label="Game menu" className="clearing-hint max-h-full w-full max-w-sm overflow-y-auto rounded-3xl p-6 text-center">
+              <h2 className="mb-2 text-3xl">{inCabin?'Aboard the ship':'The Clearing'}</h2>
+              <p className="mb-4 text-sm text-[#eedfc9]">{inCabin?'The amber doorway on the left of the table leads outside.':'Follow the trail lights from the fire to the amber hatch.'}</p>
+              <div className="flex flex-col gap-2 [&>*]:rounded-full [&>*]:px-4 [&>*]:py-2 [&>*:focus]:outline-2 [&>*:focus]:outline-amber-200">
+                <button type="button" className="clearing-button" onClick={()=>setMenu(false)}>Resume</button>
+                {(interaction==='Exit ship' || interaction==='Enter the ship') ?
+                  <button className="clearing-button" onClick={()=>{setMenu(false);toggleCabin()}}>{interaction}</button> :
+                  <button className="clearing-button" onClick={()=>{setGuide(inCabin?'exit':'ship');setMenu(false)}}>{inCabin?'Guide me to the exit':'Guide me to the ship'}</button>}
+                <button className="clearing-button" onClick={()=>{setGuide(inCabin?'table':'fire');setMenu(false)}}>{inCabin?'Find the navigation table':'Find the fire'}</button>
+                {guide && <button className="clearing-button" onClick={()=>{setGuide(null);setMenu(false)}}>Hide directions</button>}
+                <button className="clearing-button" onClick={openJournal}>Journal</button>
+                <button className="clearing-button flex items-center justify-center gap-2" onClick={toggleSound}><SoundIcon on={soundOn}/>{soundOn?'Sound on':'Sound off'}</button>
+                <button className="clearing-button" onClick={cycleQuality}>Quality · {QUALITY_LABELS[quality]}</button>
+                <a href="/" className="clearing-button">Leave the Clearing</a>
               </div>
+              <p className="mt-4 text-xs leading-relaxed">{touch?'Drag left to walk and right to look. Tap a prompt to interact.':'WASD to walk · Mouse to look · F to interact · M for menu · ↑ ↓ and Enter to choose'}</p>
             </div>
           </div>
         )}

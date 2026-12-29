@@ -60,6 +60,9 @@ export interface HollowBuild {
   group: Group;
   /** Where the player stands to look at the hull panel. */
   panelSpot: Spot;
+  hull: Group;
+  hatch: Vector3;
+  landing: Vector3;
   /** Candidate resting places for the small token, chosen per save. */
   tokenSpots: Spot[];
   cairnTop: Spot;
@@ -199,6 +202,34 @@ export function createHollow(colliders: ColliderGrid): HollowBuild {
   coldLight.position.set(-0.4, 1.9, 1.6);
   hull.add(coldLight);
 
+  // The port hatch sits aft of the separate story terminal.
+  const hatchFrame = new Group();
+  hatchFrame.position.set(1.5, 0.42, 1.36);
+  hatchFrame.rotation.x = -0.29;
+  hull.add(hatchFrame);
+  const amber = new MeshBasicMaterial({color:0xffbd60,toneMapped:false});
+  const door = new Mesh(new BoxGeometry(1.26,1.82,0.16),ribMat);
+  const seal = new Mesh(new BoxGeometry(1.09,1.67,0.09),scorchMat);
+  seal.position.z=0.11;
+  hatchFrame.add(door,seal);
+  for(const side of [-1,1]){
+    const bar = new Mesh(new BoxGeometry(0.045,1.62,0.04),amber);
+    bar.position.set(side*0.56,0,0.17);
+    hatchFrame.add(bar);
+  }
+  const cap=new Mesh(new BoxGeometry(1.16,0.045,0.04),amber);
+  cap.position.set(0,0.82,0.17);
+  hatchFrame.add(cap);
+  // Low amber trail lamps share the door's color.
+  const posts = [...TRAIL,{x:22,z:9.8},{x:25,z:11.1}];
+  const stakes = new InstancedMesh(new CylinderGeometry(0.055,0.085,0.58,7),scorchMat,posts.length);
+  const lenses = new InstancedMesh(new CylinderGeometry(0.068,0.068,0.12,8),amber,posts.length);
+  posts.forEach(({x,z},i)=>{
+    const y=heightAt(x,z+0.64);
+    stakes.setMatrixAt(i,new Matrix4().makeTranslation(x,y+0.26,z+0.64));
+    lenses.setMatrixAt(i,new Matrix4().makeTranslation(x,y+0.56,z+0.64));
+  });
+  group.add(stakes,lenses);
   hull.updateMatrixWorld(true);
   const panelWorld = panel.getWorldPosition(new Vector3());
   const beaconWorld = hull.localToWorld(beacon.clone());
@@ -605,6 +636,9 @@ export function createHollow(colliders: ColliderGrid): HollowBuild {
   const build: HollowBuild = {
     group,
     panelSpot,
+    hull,
+    hatch: hatchFrame.getWorldPosition(new Vector3()),
+    landing: hatchFrame.localToWorld(new Vector3(0,0,1.4)),
     tokenSpots,
     cairnTop,
     get signalling() {

@@ -24,9 +24,15 @@ export function createCabin() {
   for(let i=-5;i<=5;i++) box(i*0.41,0,0,0.395,0.035,6.5,i%3===0?steel:oak);
   box(0,3.24,0,5,0.2,6.6,steel);
   box(0,1.6,3.24,5,3.3,0.2,steel);
-  box(0,1.22,3.09,1.65,2.45,0.12,bone);
-  box(0,1.21,3,1.37,2.31,0.08,black);
-  box(0,2.49,2.98,1,0.035,0.06,amber);
+  // Looking forward, the exterior hatch is on the left side of the hull.
+  box(-2.06,1.25,1.55,0.43,2.5,1.64,steel);
+  box(-1.82,1.18,1.55,0.09,2.36,1.43,black);
+  box(-1.75,2.36,1.55,0.05,0.04,1.47,amber);
+  for(const sign of [-1,1]){
+    box(-1.75,1.19,1.55+sign*0.72,0.05,2.36,0.04,amber);
+    box(-1.73,1.35,1.55+sign*0.10,0.06,0.32,0.03,bone);
+  }
+  box(-1.66,0.07,1.55,0.35,0.12,1.47,steel);
   box(0,0.45,-3.15,5,0.9,0.23,bone);
   box(0,2.95,-3.15,5,0.46,0.25,steel);
   box(0,0.92,-3,4.5,0.06,0.34,black);
@@ -44,7 +50,7 @@ export function createCabin() {
     }
     for(let i=0;i<9;i++) box(side*1.98,1.04,-2.5+0.13*i,0.18,0.04,0.08,i%3?steel:green);
   }
-  for(let i=0;i<11;i++)box(-2,1.16,0.14+i*0.094,0.25,0.26+0.1*Math.sin(i),0.08,[oak,steel,bone][i%3]);
+  for(let i=0;i<11;i++)box(-2,1.16,-0.6+i*0.094,0.25,0.26+0.1*Math.sin(i),0.08,[oak,steel,bone][i%3]);
   function drum(y:number,r:number,h:number,m:MeshStandardMaterial){
     const o=new Mesh(new CylinderGeometry(r,r*0.97,h,48),m);
     o.position.y=y;scene.add(o);
