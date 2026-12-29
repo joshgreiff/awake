@@ -1,0 +1,22 @@
+dialog.practice{pointer-events:auto;user-select:text;position:fixed;inset:0;margin:auto;width:min(590px,94vw);max-height:92dvh;padding:clamp(20px,4vw,40px);border:1px solid #ccdfcf44;border-radius:19px;background:linear-gradient(152deg,#17313bef,#071520fa);color:#ffedd6;font:17px/1.5 Georgia,serif;overflow:auto;color-scheme:dark;box-shadow:0 24px 80px #01091370}
+.practice::backdrop{background:#03101b50;backdrop-filter:blur(3px)}
+.practice header,.rp-actions{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.practice header{justify-content:space-between}
+.practice small{font:11px system-ui;letter-spacing:.18em;text-transform:uppercase;color:#ade0d5}
+.practice h2{font:normal clamp(25px,3.2vw,36px)/1.2 Georgia;margin:22px 0}
+.practice textarea{font:inherit;color:inherit;display:block;width:100%;padding:12px 14px;background:#09162475;border:1px solid #93beb954;border-radius:9px;margin:0 0 14px;resize:vertical}
+.practice button{font:14px/1.35 system-ui;color:inherit;padding:11px 15px;margin:0;border:1px solid #b6dcd744;background:#06152240;border-radius:26px;cursor:pointer}
+.practice button:hover,.practice button:focus-visible{border-color:#ffe7c6}
+.practice .rp-gold{background:#f6deb7;color:#142431}
+.practice .rp-caption{color:#bcd4d9;font:14px system-ui;margin:24px 0 12px}
+.practice footer{margin-top:26px;color:#aec2ca;font:12px/1.65 system-ui}
+.practice footer button{font-size:12px;text-decoration:underline;background:none;border:none;padding:4px}
+.practice .rp-choice{width:100%;text-align:left;border-radius:12px;margin-bottom:10px}
+.practice .rp-choice p,.practice blockquote,.rp-copy{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}
+.practice blockquote{font-style:italic;color:#ffd797;max-height:22vh;overflow:auto}
+dialog.practice.quiet{inset:auto 0 6vh;background:none;border:0;box-shadow:none;text-align:center;width:min(700px,95vw);padding:10px}
+.practice.quiet::backdrop{background:transparent;backdrop-filter:none}
+.practice.quiet button{background:#07172199}
+.practice.quiet blockquote{color:#fff4da;font:italic clamp(22px,3vw,32px)/1.4 Georgia;text-shadow:0 2px 6px #000,0 0 22px #000;background:#0614236b;border-radius:14px;padding:14px}
+.practice .rp-line{font:italic 17px Georgia;color:#fff3d9;max-height:14vh;overflow:auto;background:#0614238c;padding:10px;border-radius:12px;margin-bottom:10px;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:no-preference){.rp-still blockquote{animation:unfold 1.2s ease both}@keyframes unfold{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}}

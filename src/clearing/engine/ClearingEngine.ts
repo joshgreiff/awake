@@ -1,3 +1,4 @@
+import { createGrove, grove, createShore, shore, shorePose } from './shore';
 import { createCabin } from './cabin';
 import {
   ACESFilmicToneMapping,
@@ -65,6 +66,13 @@ export interface EngineOptions {
 export class ClearingEngine {
   readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
+  private sunlight = new DirectionalLight('#ffca89',0);
+  private daylight = new HemisphereLight('#ffe1c2','#775753',0);
+  private morningFog = new Color('#ba9082');
+  private nightFog = new Color().setRGB(SKY.fog.x,SKY.fog.y,SKY.fog.z,SRGBColorSpace);
+  private dawn=0;
+  private targetLight=0;
+  setMorning(on:boolean){ this.targetLight=on?1:0; }
   private readonly camera: PerspectiveCamera;
   private readonly timer = new Timer();
   private readonly controller: FirstPersonController;
@@ -133,6 +141,8 @@ export class ClearingEngine {
     const moonLight = new DirectionalLight(new Color('#b1cbea'), 1.7);
     moonLight.position.copy(MOON_DIR).multiplyScalar(100);
     this.scene.add(moonLight);
+    this.sunlight.position.set(-0.16,0.38,-1);
+    this.scene.add(this.sunlight,this.daylight);
 
     const colliders = new ColliderGrid();
 
@@ -145,6 +155,7 @@ export class ClearingEngine {
     this.scene.add(this.fire.group);
 
     const forest = createForest(colliders);
+    this.scene.add(createShore(colliders),createGrove());
     this.scene.add(forest.group);
 
     this.hollow = createHollow(colliders);
@@ -191,6 +202,21 @@ export class ClearingEngine {
 
   private windowCamera = new PerspectiveCamera();
 
+  get atBench(){
+    const {x,z}=this.controller.position;
+    return this.inside && x>1.21 && Math.abs(z)<.83;
+  }
+
+  get atGrove(){
+    const {x,z}=this.controller.position;
+    return !this.inside && Math.hypot(x-grove.x,z-grove.z)<1.85;
+  }
+
+  get byWater(){
+    const {x,z}=this.controller.position;
+    return !this.inside && Math.hypot(x-shore.x,z-shore.z)<2.12;
+  }
+
   get atHatch() {
     const {x,z}=this.controller.position;
     if (this.inside) return x < -0.94 && Math.abs(z-1.55)<0.6;
@@ -200,19 +226,30 @@ export class ClearingEngine {
 
   get atTable() {
     const {x,z}=this.controller.position;
-    return this.inside && !this.atHatch && Math.hypot(x,z)<1.32;
+    return this.inside && !this.atBench && !this.atHatch && Math.hypot(x,z)<1.32;
   }
 
   // Guide players along the worn trail and around the nose, never through the hull.
-  bearing(destination: 'ship'|'fire'|'exit'|'table') {
+  bearing(destination: 'grove'|'bench'|'water'|'ship'|'fire'|'exit'|'table') {
     const {x,z}=this.controller.position;
-    const end = destination==='exit' ? {x:-1.74,z:1.55} :
+    const end = destination==='grove'?grove:destination==='bench'?{x:1.52,z:0}:destination==='water' ? shore : destination==='exit' ? {x:-1.74,z:1.55} :
       destination==='table'||destination==='fire' ? {x:0,z:0} : this.hollow.landing;
     let next=end;
     if (!this.inside) {
+      if(destination==='grove' && x<10){
+        if(x>-5 && z>0)next={x:-6,z:2.5};
+      } else if (destination==='water' && x<10) {
+        if(z>0 && x>-3.95) next={x:-4.55,z:1.3};
+        else if(z<shore.z-1 && Math.abs(x-shore.x)<5.6) next={x:shore.x+(x<shore.x?-5.8:5.8),z:shore.z+.9};
+      } else if (destination==='fire' && x<6) {
+        if(z<-3) next={x:-1.2,z:-2.4};
+      } else {
       const path=[...TRAIL,{x:22,z:9.8},{x:25,z:11.1}];
-      if (destination==='fire') path.reverse();
-      next=path.find(w=>destination==='fire'?w.x<x-1:w.x>x+1)??end;
+      if (destination!=='ship') path.reverse();
+      next=path.find(w=>destination!=='ship'?w.x<x-1:w.x>x+1)??end;
+      }
+    } else if(destination==='bench' && x<.9) {
+      next={x:1.48,z:z<0?-1.9:1.9};
     } else if (destination==='exit' && (z<0.55 || (x>0.2 && z<1.47) || (x>=0 && x<0.85 && z<1.32))) {
       next={x:x>=0?1.4:-1.4,z:1.95};
     }
@@ -310,6 +347,10 @@ export class ClearingEngine {
     const state = this.controller.state;
     if (state === 'seated' || state === 'sitting') {
       this.controller.stand();
+      return true;
+    }
+    if(state==='walking' && this.byWater){
+      this.controller.sit(shorePose);
       return true;
     }
     if (state === 'walking' && this.nearSeat) {
@@ -444,6 +485,15 @@ export class ClearingEngine {
 
     const view=this.inside ? this.windowView() : this.camera;
     this.fire.update(t, dt, view);
+    if (this.dawn!==this.targetLight) {
+      const step=this.opts.reducedMotion?1:dt/9;
+      this.dawn+=Math.sign(this.targetLight-this.dawn)*Math.min(step,Math.abs(this.targetLight-this.dawn));
+      this.sky.dawn(this.dawn);
+      this.sunlight.intensity=3.8*this.dawn;
+      this.daylight.intensity=2.1*this.dawn;
+      this.scene.fog?.color.copy(this.nightFog).lerp(this.morningFog,this.dawn);
+      this.fireflies.points.visible=this.dawn<0.75;
+    }
     this.sky.update(t, dt, view);
     this.skylight.update(t, dt, view);
     this.hollow.update(t, dt, view);
@@ -455,7 +505,7 @@ export class ClearingEngine {
       .set(0, this.fire.group.position.y + 0.9, 0)
       .applyMatrix4(view.matrixWorldInverse);
     this.grassUniforms.uFireView.value.copy(this.fireView);
-    this.pond.update(t, this.fire.intensity);
+    this.pond.update(t, this.fire.intensity,this.dawn);
 
     if (this.audio) {
       view.getWorldDirection(this.forward);
@@ -479,7 +529,7 @@ export class ClearingEngine {
   private updateInteraction(): void {
     if (this.inside) {
       this.interaction=null;
-      const cue=this.atHatch?'Exit ship':this.atTable?'Open Master Vision':'Walk toward the stars';
+      const cue=this.atBench?'Open workbench':this.atHatch?'Exit ship':this.atTable?'Open Master Vision':'Walk toward the stars';
       if (cue!==this.cue) this.opts.onNearInteraction(cue);
       this.cue=cue;
       return;
@@ -487,10 +537,10 @@ export class ClearingEngine {
     const canAct = this.exploring && !this.paused && this.controller.state === 'walking';
     const pos = this.controller.position;
     const next = canAct ? this.story.nearest(pos.x, pos.z) : null;
-    const cue = canAct && this.atHatch ? 'Enter the ship' : next?.label ?? '';
+    const cue = canAct && this.atGrove ? 'Pause beneath the pine' : canAct && this.byWater ? 'Sit by the water' : canAct && this.atHatch ? 'Enter the ship' : next?.label ?? '';
     if(cue!==this.cue) this.opts.onNearInteraction(cue||null);
     this.cue=cue;
-    this.interaction = next;
+    this.interaction = this.byWater?null:next;
   }
 
   private updateNearSeat(): void {
@@ -502,7 +552,7 @@ export class ClearingEngine {
   }
 
   private onSeatChange = (state: SeatState) => {
-    if (state === 'sitting') {
+    if (state === 'sitting' && !this.byWater) {
       this.fire.flare(1);
       this.audio?.setSeated(true);
       this.audio?.crackleBurst(9);

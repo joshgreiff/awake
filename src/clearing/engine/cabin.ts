@@ -51,6 +51,17 @@ export function createCabin() {
     for(let i=0;i<9;i++) box(side*1.98,1.04,-2.5+0.13*i,0.18,0.04,0.08,i%3?steel:green);
   }
   for(let i=0;i<11;i++)box(-2,1.16,-0.6+i*0.094,0.25,0.26+0.1*Math.sin(i),0.08,[oak,steel,bone][i%3]);
+  // Starboard workbench, half-built glider and a brass task lamp.
+  box(1.95,1.04,0,.59,.06,1.86,oak);
+  box(1.93,1.081,0,.44,.012,.71,bone);
+  box(1.91,1.13,0,.4,.036,.075,steel);
+  box(1.91,1.15,0,.065,.06,.56,oak);
+  box(1.91,1.21,.19,.035,.12,.093,bone);
+  box(2.06,1.35,.59,.045,.58,.05,steel);
+  box(1.93,1.64,.59,.29,.04,.06,steel);
+  box(1.82,1.6,.59,.13,.066,.15,amber);
+  const taskLamp=new PointLight(0xffc27c,.68,1.8);
+  taskLamp.position.set(1.8,1.51,.59);scene.add(taskLamp);
   function drum(y:number,r:number,h:number,m:MeshStandardMaterial){
     const o=new Mesh(new CylinderGeometry(r,r*0.97,h,48),m);
     o.position.y=y;scene.add(o);

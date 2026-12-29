@@ -39,6 +39,7 @@ const MOON_DISTANCE = 380;
 export interface SkyBuild {
   group: Group;
   update(time: number, dt: number, camera: PerspectiveCamera): void;
+  dawn(amount: number): void;
   setPixelRatio(pr: number): void;
 }
 
@@ -54,6 +55,7 @@ export function createSky(): SkyBuild {
       fog: false,
       toneMapped: false,
       uniforms: {
+        uDawn: { value: 0 },
         uZenith: { value: SKY.zenith },
         uHorizon: { value: SKY.horizon },
         uFog: { value: SKY.fog },
@@ -70,6 +72,7 @@ export function createSky(): SkyBuild {
         }
       `,
       fragmentShader: /* glsl */ `
+        uniform float uDawn;
         uniform vec3 uZenith;
         uniform vec3 uHorizon;
         uniform vec3 uFog;
@@ -89,6 +92,17 @@ export function createSky(): SkyBuild {
           float md = max(dot(d, uMoonDir), 0.0);
           col += uMoonGlow * (pow(md, 10.0) * 0.28 + pow(md, 90.0) * 0.45);
           col += uMoonGlow * 0.18 * exp(-pow((h - uMoonDir.y) * 7.0, 2.0)) * pow(md, 3.0);
+          if (uDawn > 0.0) {
+            vec3 sun = normalize(vec3(-0.16,0.055+0.105*uDawn,-1.0));
+            float m = max(dot(sun,d),0.0);
+            vec3 light = mix(vec3(1.0,0.66,0.42),vec3(0.36,0.52,0.72),smoothstep(-0.05,0.42,h));
+            light = mix(light,vec3(0.09,0.25,0.49),smoothstep(0.27,1.0,h));
+            light += vec3(0.28,0.19,0.09)*pow(m,12.0);
+            light += vec3(0.8,0.6,0.27)*pow(m,340.0);
+            light += vec3(1.0)*smoothstep(0.99947,0.99961,m);
+            light = mix(vec3(0.72,0.56,0.49),light,smoothstep(-0.18,0.0,h));
+            col = mix(col,light,uDawn);
+          }
           col += (hash12(gl_FragCoord.xy) - 0.5) / 255.0;
           gl_FragColor = vec4(col, 1.0);
         }
@@ -113,8 +127,17 @@ export function createSky(): SkyBuild {
   const root = new Group();
   root.add(group, hills);
 
+  const layers=hills.children.map(o=>(o as Mesh<BufferGeometry,MeshBasicMaterial>).material.color);
+  const dark=layers.map(c=>c.clone());
+  const rose=[new Color('#b88278'),new Color('#665970')];
   return {
     group: root,
+    dawn(amount) {
+      dome.material.uniforms.uDawn.value=amount;
+      (stars.points.material as ShaderMaterial).uniforms.uNight.value=1-amount;
+      (moon.material as ShaderMaterial).uniforms.uNight.value=1-amount;
+      layers.forEach((c,i)=>c.copy(dark[i]).lerp(rose[i],amount));
+    },
     update(time, dt, camera) {
       group.position.copy(camera.position);
       stars.points.rotation.y = time * 0.0009;
@@ -207,9 +230,10 @@ function createStars(): { points: Points } {
     blending: AdditiveBlending,
     fog: false,
     toneMapped: false,
-    uniforms: { uTime: { value: 0 }, uPixelRatio: { value: 1 } },
+    uniforms: { uNight: { value: 1 }, uTime: { value: 0 }, uPixelRatio: { value: 1 } },
     vertexShader: /* glsl */ `
       uniform float uTime;
+      uniform float uNight;
       uniform float uPixelRatio;
       attribute float aSize;
       attribute float aPhase;
@@ -223,7 +247,7 @@ function createStars(): { points: Points } {
         float horizon = smoothstep(-0.02, 0.22, dir.y);
         float tw = 0.7 + 0.3 * sin(uTime * (0.9 + aPhase * 2.6) + aPhase * 40.0);
         tw = mix(tw * tw * tw, tw, horizon);
-        vAlpha = aBright * tw * mix(0.15, 1.0, horizon) * 1.5;
+        vAlpha = uNight * aBright * tw * mix(0.15, 1.0, horizon) * 1.5;
         vColor = aColor;
         vec4 mv = viewMatrix * world;
         gl_Position = projectionMatrix * mv;
@@ -259,6 +283,7 @@ function createMoon(): Mesh {
       fog: false,
       toneMapped: false,
       uniforms: {
+        uNight: { value: 1 },
         uDisc: { value: new Vector3(1.0, 0.95, 0.84) },
         uHalo: { value: new Vector3(0.46, 0.49, 0.6) },
       },
@@ -270,6 +295,7 @@ function createMoon(): Mesh {
         }
       `,
       fragmentShader: /* glsl */ `
+        uniform float uNight;
         uniform vec3 uDisc;
         uniform vec3 uHalo;
         varying vec2 vUv;
@@ -296,7 +322,7 @@ function createMoon(): Mesh {
             col = mix(col, disc, edge);
             alpha = max(alpha, edge);
           }
-          gl_FragColor = vec4(col, alpha);
+          gl_FragColor = vec4(col, alpha*uNight);
         }
       `,
     }),

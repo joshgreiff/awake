@@ -14,7 +14,7 @@ import { SKY } from './sky';
 
 export interface Pond {
   mesh: Mesh;
-  update(time: number, fire: number): void;
+  update(time: number, fire: number, dawn?: number): void;
 }
 
 /** Still water that catches the moon, the sky and a flicker of the fire. */
@@ -23,6 +23,7 @@ export function createPond(): Pond {
   const uniforms = UniformsUtils.merge([
     UniformsLib.fog,
     {
+      uDawn: { value: 0 },
       uTime: { value: 0 },
       uFire: { value: 1 },
       uMoonDir: { value: MOON_DIR.clone() },
@@ -56,6 +57,7 @@ export function createPond(): Pond {
       #include <common>
       #include <fog_pars_fragment>
       uniform float uTime;
+      uniform float uDawn;
       uniform float uFire;
       uniform vec3 uMoonDir;
       uniform vec3 uMoonColor;
@@ -89,6 +91,10 @@ export function createPond(): Pond {
         vec3 fire = vec3(1.0, 0.42, 0.12) * uFire * (pow(f, 300.0) * 2.0 + pow(f, 25.0) * 0.1);
 
         vec3 col = vec3(0.002, 0.003, 0.006) + sky * fres + moon + fire;
+        vec3 sun = normalize(vec3(-0.16,0.055+0.105*uDawn,-1.0));
+        float gleam = max(0.0,dot(R,sun));
+        vec3 day = mix(vec3(0.81,0.39,0.18),vec3(0.13,0.29,0.46),smoothstep(0.0,0.45,R.y));
+        col=mix(col,day*(0.28+fres)+vec3(1.0,0.69,0.32)*(pow(gleam,65.0)*0.65+pow(gleam,600.0)*3.4),uDawn);
         float d = length(vWorld.xz - uCenter.xz) / uRadius;
         float alpha = 1.0 - smoothstep(0.86, 1.0, d);
         gl_FragColor = vec4(col, alpha);
@@ -107,7 +113,8 @@ export function createPond(): Pond {
 
   return {
     mesh,
-    update(time, fire) {
+    update(time, fire, dawn=0) {
+      uniforms.uDawn.value = dawn;
       uniforms.uTime.value = time;
       uniforms.uFire.value = fire;
     },

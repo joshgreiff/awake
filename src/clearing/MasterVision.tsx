@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import './vision.css';
 
-const stars = [
+export const stars = [
   ['Freedom', 18, 62, 'Imagine an ordinary Tuesday when your time is yours. How does the morning unfold?', 'What could you leave off your calendar?'],
   ['Relationships', 25, 27, 'Who is sitting across from you? What do they know they can count on you for?', 'Who could you give your full attention to?'],
   ['Faith', 52, 12, 'Picture a quiet moment when you feel close to God. Where are you?', 'Where could you make room for stillness?'],
@@ -11,7 +11,7 @@ const stars = [
 ] as const;
 const key='clearing_vision_v1';
 type Page={id:number;scene:string;action:string;when:number};
-function read():Page[]{
+export function read():Page[]{
   try{
     const entries=JSON.parse(localStorage.getItem(key)||'[]');
     return Array.isArray(entries)?entries.filter(v=>v&&Number.isInteger(v.id)&&stars[v.id]&&typeof v.scene==='string'&&typeof v.action==='string'&&Number.isFinite(v.when)):[];
