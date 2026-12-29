@@ -5,7 +5,6 @@ import {
   BufferGeometry,
   CircleGeometry,
   Color,
-  ConeGeometry,
   CylinderGeometry,
   DodecahedronGeometry,
   DoubleSide,
@@ -25,7 +24,6 @@ import {
   ShaderMaterial,
   TorusGeometry,
   Vector3,
-  BackSide,
 } from 'three';
 import { jitterVertices } from './forest';
 import {
@@ -95,7 +93,6 @@ export function createHollow(colliders: ColliderGrid): HollowBuild {
   // ---------------------------------------------------------------- hull
   const hullMat = new MeshLambertMaterial({ color: '#89877e', flatShading: true });
   const scorchMat = new MeshLambertMaterial({ color: '#2a2827', flatShading: true });
-  const darkMat = new MeshLambertMaterial({ color: '#0d1013', side: BackSide });
   const ribMat = new MeshLambertMaterial({ color: '#4c525b', flatShading: true });
 
   const hull = new Group();
@@ -105,34 +102,51 @@ export function createHollow(colliders: ColliderGrid): HollowBuild {
   hull.rotation.set(0.22, yaw, 0.1, 'YXZ');
   group.add(hull);
 
+  // Closed pressure shell. Adjacent sections overlap so dents never split a seam.
   const body = new Mesh(
-    jitterVertices(new CylinderGeometry(1.25, 1.4, 6.5, 14, 4, true).rotateZ(Math.PI / 2), 0.07, 301),
+    jitterVertices(new CylinderGeometry(1.25, 1.4, 6.5, 24, 5, false).rotateZ(Math.PI / 2), 0.042, 301),
     hullMat,
   );
+  body.name = 'pressure-shell';
   hull.add(body);
-  const inner = new Mesh(new CylinderGeometry(1.18, 1.32, 6.4, 14, 1, true).rotateZ(Math.PI / 2), darkMat);
-  hull.add(inner);
-  const nose = new Mesh(jitterVertices(new ConeGeometry(1.26, 2.6, 14, 3).rotateZ(Math.PI / 2), 0.22, 302), scorchMat);
-  nose.position.x = -3.25 - 1.3;
-  hull.add(nose);
+  function section(x: number, front: number, rear: number, length: number, material: MeshLambertMaterial) {
+    const part = new Mesh(new CylinderGeometry(front, rear, length, 24, 1, false).rotateZ(Math.PI / 2), material);
+    part.position.x = x;
+    hull.add(part);
+    return part;
+  }
+  const glass = new MeshLambertMaterial({ color: '#2a4853', emissive: '#0a1923', flatShading: true });
+  section(-3.45, 1.18, 1.33, 0.72, hullMat);
+  section(-4.15, 0.83, 1.2, 0.82, glass);
+  section(-4.91, 0.46, 0.88, 0.85, hullMat);
+  section(-5.45, 0.19, 0.49, 0.38, ribMat);
   for (const x of [-2.1, 0.4, 2.7]) {
-    const rib = new Mesh(new TorusGeometry(1.36 + x * -0.012, 0.075, 5, 18).rotateY(Math.PI / 2), ribMat);
+    const rib = new Mesh(new TorusGeometry(1.36 + x * 0.018, 0.065, 6, 24).rotateY(Math.PI / 2), ribMat);
     rib.position.x = x;
     hull.add(rib);
   }
 
-  // Torn openings and burn scars on the skin.
-  const breachMat = new MeshBasicMaterial({ color: '#030405' });
-  for (const [x, ang, w, h] of [
-    [-0.8, 2.2, 1.1, 0.5],
-    [1.6, -1.9, 0.7, 0.9],
-    [2.9, 0.5, 0.6, 0.4],
-  ]) {
-    const breach = new Mesh(jitterVertices(new PlaneGeometry(w, h, 3, 2), 0.08, 307 + x * 10), breachMat);
-    breach.position.set(x, Math.sin(ang) * 1.33, Math.cos(ang) * 1.33);
-    breach.quaternion.copy(new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), new Vector3(0, Math.sin(ang), Math.cos(ang))));
-    hull.add(breach);
+  // A sealed, stepped engine face, with radial cooling fins around a solid hub.
+  section(3.27, 1.43, 1.26, 0.44, ribMat);
+  section(3.52, 1.28, 1.09, 0.31, hullMat);
+  section(3.68, 1.06, 1.06, 0.13, scorchMat);
+  const fins = new InstancedMesh(new BoxGeometry(0.12, 0.56, 0.092), ribMat, 20);
+  const finTransform = new Matrix4();
+  for (let i = 0; i < fins.count; i++) {
+    const angle = i * Math.PI * 2 / fins.count;
+    finTransform.makeRotationX(angle + 0.28);
+    finTransform.setPosition(3.77, 0.71 * Math.cos(angle), 0.71 * Math.sin(angle));
+    fins.setMatrixAt(i, finTransform);
   }
+  hull.add(fins);
+  section(3.79, 0.51, 0.42, 0.19, hullMat);
+  section(3.9, 0.39, 0.31, 0.12, ribMat);
+  const trim = new Mesh(new TorusGeometry(1.07, 0.024, 6, 32).rotateY(Math.PI / 2),
+    new MeshBasicMaterial({ color: '#58988f', toneMapped: false }));
+  trim.position.x = 3.73;
+  hull.add(trim);
+
+  // Surface scorching follows the curvature of the intact skin.
   for (const x of [-2.6, -1.4]) {
     const scar = new Mesh(new CylinderGeometry(1.43, 1.43, 0.6, 14, 1, true, 3.6, 2.4).rotateZ(Math.PI / 2), scorchMat);
     scar.position.x = x;
@@ -211,7 +225,17 @@ export function createHollow(colliders: ColliderGrid): HollowBuild {
   const door = new Mesh(new BoxGeometry(1.26,1.82,0.16),ribMat);
   const seal = new Mesh(new BoxGeometry(1.09,1.67,0.09),scorchMat);
   seal.position.z=0.11;
-  hatchFrame.add(door,seal);
+  // Recess the frame into the curved skin instead of hanging a flat panel in space.
+  const surround = new Mesh(new BoxGeometry(1.42, 1.96, 0.62), hullMat);
+  surround.position.z = -0.36;
+  const sill = new Mesh(new BoxGeometry(1.46, 0.12, 0.54), ribMat);
+  sill.position.set(0,-0.87,0.14);
+  hatchFrame.add(surround,door,seal,sill);
+  for (const side of [-1,1]) {
+    const handle = new Mesh(new BoxGeometry(0.035,0.32,0.05),hullMat);
+    handle.position.set(side*0.09,0,0.175);
+    hatchFrame.add(handle);
+  }
   for(const side of [-1,1]){
     const bar = new Mesh(new BoxGeometry(0.045,1.62,0.04),amber);
     bar.position.set(side*0.56,0,0.17);
@@ -242,10 +266,14 @@ export function createHollow(colliders: ColliderGrid): HollowBuild {
     z: panelWorld.z + flank.z * 1.0,
   };
 
-  for (let t = -4.6; t <= 3.3; t += 1.1) {
-    const c = along(1.6 + t, 0);
-    colliders.add({ x: c.x, z: c.z, r: t < -3.5 ? 1.0 : 1.4 });
+  // Keep the camera outside the nose, skin and stern, including at oblique angles.
+  for (const [x,r] of [[-5.22,0.56],[-4.57,0.92],[-3.74,1.23],[-2.85,1.37],
+    [-1.95,1.42],[-1,1.43],[0,1.45],[1,1.47],[2,1.5],[2.92,1.5],[3.38,1.21]]) {
+    const center = hull.localToWorld(new Vector3(x,0,0));
+    colliders.add({ x:center.x, z:center.z, r });
   }
+  const threshold = hatchFrame.localToWorld(new Vector3(0,0,-0.2));
+  colliders.add({ x:threshold.x, z:threshold.z, r:0.77 });
 
   // ---------------------------------------------------------------- debris and fallen trees
   const plateGeo = new BoxGeometry(1, 0.028, 1, 5, 1, 3);
