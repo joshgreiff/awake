@@ -1,3 +1,4 @@
+import MasterVision from './MasterVision';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './clearing.css';
 import { ClearingStill } from './ClearingStill';
@@ -35,6 +36,7 @@ export default function ClearingRoute() {
   const [forced3D, setForced3D] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
   const [quality, setQuality] = useState<QualityMode>('auto');
+  const [vision,setVision] = useState(false);
   const [inCabin, setInCabin] = useState(false);
   const [locked, setLocked] = useState(false);
   const [hasMoved, setHasMoved] = useState(false);
@@ -115,6 +117,7 @@ export default function ClearingRoute() {
       setNearSeat(false);
       setSeatState('walking');
       setInCabin(false);
+      setVision(false);
       setJournalOpen(false);
       setInteraction(null);
     };
@@ -221,12 +224,23 @@ export default function ClearingRoute() {
 
   const toggleCabin = useCallback(() => {
     const engine = engineRef.current;
-    if (!engine || journalOpenRef.current || viewRef.current !== 'exploring') return;
+    if (!engine || journalOpenRef.current || viewRef.current !== 'exploring' || engine.seatState!=='walking') return;
     setShowHelp(false);
-    engine.setCabin(!inCabin);
-    setInCabin(!inCabin);
-    if (inCabin && !touch) engine.requestLock();
+    if (!inCabin && !engine.atHatch) {
+      engine.goToHatch();
+    } else {
+      if (!inCabin) engine.primaryAction();
+      engine.setCabin(!inCabin);
+      setInCabin(!inCabin);
+    }
+    if (!touch && !engine.isLocked) engine.requestLock();
   }, [inCabin, touch]);
+
+  const leaveVision = () => {
+    setVision(false);
+    engineRef.current?.setPaused(false);
+    if (!touch) engineRef.current?.requestLock();
+  };
 
   const openJournal = useCallback(() => {
     if (viewRef.current !== 'exploring' || journalOpenRef.current) return;
@@ -243,12 +257,12 @@ export default function ClearingRoute() {
     const engine = engineRef.current;
     setJournalOpen(false);
     if (!engine) return;
-    engine.setPaused(inCabin);
+    engine.setPaused(false);
     if (releasePending.current) {
       releasePending.current = false;
       if (!inCabin) engine.releaseEmbers();
     }
-    if (relock && !touch && !inCabin) engine.requestLock();
+    if (relock && !touch) engine.requestLock();
   }, [touch, inCabin]);
 
   const onEntrySaved = useCallback(() => {
@@ -262,12 +276,21 @@ export default function ClearingRoute() {
   }, []);
 
   const toggleSeat = useCallback(() => {
-    engineRef.current?.primaryAction();
-  }, []);
+    const engine=engineRef.current;
+    if (!engine) return;
+    if (inCabin) {
+      if (engine.atTable) {
+        engine.setPaused(true);
+        setShowHelp(false);
+        setVision(true);
+      }
+    } else if(engine.atHatch && interaction==='Enter the ship') toggleCabin();
+    else engine.primaryAction();
+  }, [inCabin,toggleCabin,interaction]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (vision || e.metaKey || e.ctrlKey || e.altKey) return;
       if (journalOpenRef.current) {
         if (e.code === 'Escape') {
           e.preventDefault();
@@ -282,7 +305,7 @@ export default function ClearingRoute() {
       else if (e.code === 'KeyH' || e.key === '?') setShowHelp((v) => !v);
       else if (e.code === 'Escape') {
         if (showHelpRef.current) setShowHelp(false);
-        else if (inCabin) toggleCabin();
+        else if (inCabin && !locked) toggleCabin();
         else if (seated && !locked) engineRef.current?.stand();
       } else if (e.code === 'KeyF' && viewRef.current === 'exploring') {
         e.preventDefault();
@@ -295,7 +318,7 @@ export default function ClearingRoute() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [toggleSound, stepIn, support, forced3D, closeJournal, openJournal, toggleSeat, toggleCabin, inCabin, locked]);
+  }, [toggleSound, stepIn, support, forced3D, closeJournal, openJournal, toggleSeat, toggleCabin, inCabin, locked, vision]);
 
   const cycleQuality = () => {
     setQuality((q) => (q === 'auto' ? 'high' : q === 'high' ? 'low' : 'auto'));
@@ -315,6 +338,7 @@ export default function ClearingRoute() {
       </span>
       <span aria-hidden>·</span>
       <span>mouse to look</span>
+      <span aria-hidden>·</span><span>C to find the ship</span>
       <span aria-hidden>·</span>
       <span>
         <kbd className="clearing-kbd">Shift</kbd> wander faster
@@ -339,10 +363,10 @@ export default function ClearingRoute() {
       <div className="clearing-ui pointer-events-none absolute inset-0">
         {view === 'exploring' && !journalOpen && !showHelp && (
           <div className="pointer-events-auto absolute left-3 top-14 flex flex-col gap-2 text-xs sm:left-5 sm:top-16 sm:flex-row sm:text-sm">
-            <button type="button" onClick={toggleCabin} className="clearing-button rounded-full px-3 py-1.5" aria-pressed={inCabin}>
-              {inCabin ? 'Return' : 'Cabin'}
-            </button>
-            {!inCabin && <button type="button" onClick={openJournal} className="clearing-button rounded-full px-3 py-1.5">Journal</button>}
+            {seatState==='walking' && <button type="button" onClick={toggleCabin} className="clearing-button rounded-full px-3 py-1.5" aria-pressed={inCabin}>
+              {inCabin ? 'Leave ship' : interaction==='Enter the ship' ? 'Enter ship' : 'Go to ship'}
+            </button>}
+            {<button type="button" onClick={openJournal} className="clearing-button rounded-full px-3 py-1.5">Journal</button>}
           </div>
         )}
         <div className="pointer-events-auto absolute right-3 top-3 flex items-center gap-2 text-xs sm:right-5 sm:top-5 sm:text-sm">
@@ -459,16 +483,17 @@ export default function ClearingRoute() {
           </div>
         )}
 
-        {view === 'exploring' && inCabin && !journalOpen && !showHelp && (
-          <div className="absolute inset-x-0 bottom-[5%] text-center font-mono text-xs text-[#9affe0]">
-            <div className="mb-2 tracking-widest">AWAKE / 01</div>
-            <button type="button" onClick={openJournal} className="pointer-events-auto rounded-full border border-[#82dbba] bg-[#06171b] px-4 py-2">
-              Field journal
-            </button>
+        {vision && <MasterVision exit={leaveVision} />}
+        {view === 'exploring' && inCabin && !vision && !journalOpen && !showHelp && (
+          <div className="absolute inset-x-0 bottom-[7%] text-center text-sm text-[#e8fff4]">
+            {interaction==='Open Master Vision' ?
+              <button type="button" onClick={toggleSeat} className="pointer-events-auto rounded-full border border-[#82dbba] bg-[#06171b] px-5 py-3">
+                {touch?'':'F  ·  '}Open Master Vision
+              </button> : <span className="clearing-hint rounded-full px-5 py-3">Walk toward the stars</span>}
           </div>
         )}
 
-        {whisper && (
+        {whisper && !inCabin && (
           <div
             className="clearing-whisper-wrap absolute inset-x-0 flex justify-center px-6"
             style={{ opacity: whisperShown ? 1 : 0 }}
@@ -563,7 +588,7 @@ export default function ClearingRoute() {
                   <li><kbd className="clearing-kbd">Shift</kbd> to wander faster</li>
                   <li><kbd className="clearing-kbd">F</kbd> near a log to sit by the fire, again to stand, or to look at something closely</li>
                   <li><kbd className="clearing-kbd">J</kbd> to open your journal</li>
-                  <li><kbd className="clearing-kbd">C</kbd> enter or leave the cabin</li>
+                  <li><kbd className="clearing-kbd">C</kbd> go to the ship or leave it</li>
                   <li><kbd className="clearing-kbd">Esc</kbd> to free the cursor, then to stand</li>
                 </ul>
               )}

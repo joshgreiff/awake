@@ -58,6 +58,7 @@ function wrapAngle(a: number): number {
  */
 export class FirstPersonController {
   enabled = false;
+  indoors = false;
   yaw = SPAWN.yaw;
   pitch = SPAWN.pitch;
   readonly position = { x: SPAWN.x, z: SPAWN.z };
@@ -152,7 +153,7 @@ export class FirstPersonController {
     if (this.seatState !== 'walking') return;
     this.position.x = x;
     this.position.z = z;
-    this.groundY = heightAt(x, z);
+    this.groundY = this.indoors ? 0 : heightAt(x, z);
     this.yaw = this.targetYaw = yaw;
     this.pitch = this.targetPitch = pitch;
     this.velocity.set(0, 0);
@@ -258,7 +259,7 @@ export class FirstPersonController {
     }
 
     const running = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-    const speed = running ? RUN_SPEED : WALK_SPEED;
+    const speed = this.indoors ? 1.55 : running ? RUN_SPEED : WALK_SPEED;
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
     const tx = (cos * ix - sin * iz) * speed;
@@ -269,7 +270,17 @@ export class FirstPersonController {
 
     this.position.x += this.velocity.x * dt;
     this.position.z += this.velocity.y * dt;
-    this.colliders.resolve(this.position, PLAYER_RADIUS);
+    if (this.indoors) {
+      const p=this.position;
+      p.x=Math.max(-1.56,Math.min(1.56,p.x));
+      p.z=Math.max(-2.6,Math.min(2.64,p.z));
+      const distance=Math.hypot(p.x,p.z);
+      if (distance<1.15) {
+        const angle=Math.atan2(p.x,p.z);
+        p.x=1.15*Math.sin(angle);
+        p.z=1.15*Math.cos(angle);
+      }
+    } else this.colliders.resolve(this.position, PLAYER_RADIUS);
 
     const r = Math.hypot(this.position.x, this.position.z);
     if (r > WALK_RADIUS) {
@@ -278,7 +289,7 @@ export class FirstPersonController {
       this.position.z *= pull;
     }
 
-    const ground = heightAt(this.position.x, this.position.z);
+    const ground = this.indoors ? 0 : heightAt(this.position.x, this.position.z);
     this.groundY += (ground - this.groundY) * (1 - Math.exp(-dt * 12));
 
     const moving = this.velocity.length();
@@ -297,7 +308,7 @@ export class FirstPersonController {
 
   /** Slow idle drift used behind the intro screen. */
   idle(time: number): void {
-    const ground = heightAt(this.position.x, this.position.z);
+    const ground = this.indoors ? 0 : heightAt(this.position.x, this.position.z);
     this.camera.position.set(
       this.position.x,
       ground + EYE_HEIGHT + Math.sin(time * 0.5) * 0.015,

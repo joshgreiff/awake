@@ -1,62 +1,72 @@
-import { Scene, PerspectiveCamera, Mesh, BoxGeometry, CylinderGeometry, MeshStandardMaterial, MeshBasicMaterial, HemisphereLight, PointLight, Group, WebGLRenderer } from 'three';
+import {
+  Scene, PerspectiveCamera, Mesh, BoxGeometry, CylinderGeometry, MeshStandardMaterial,
+  MeshBasicMaterial, HemisphereLight, PointLight, Group, WebGLRenderer, TorusGeometry,
+  SphereGeometry, Line, LineBasicMaterial, BufferGeometry, Vector3, AdditiveBlending,
+} from 'three';
 
 export function createCabin() {
   const scene = new Scene();
-  const eye = new PerspectiveCamera(60, 1, 0.03, 8);
-  const frame = new Group();
-  scene.add(frame, new HemisphereLight(0xb4d7ff, 0x6f4941, 1.1));
-  const lamp = new PointLight(0xffbf72, 2.3, 3);
-  lamp.position.set(-1, 0.22, -0.46);
-  const screen = new PointLight(0x7afada, 0.38, 1.8);
-  screen.position.set(0.3, -0.25, -0.5);
-  scene.add(lamp, screen);
-  const ivory = new MeshStandardMaterial({color:0xb9b098,roughness:0.72});
-  const rim = new MeshStandardMaterial({color:0x4d5859,metalness:0.45});
-  const rubber = new MeshStandardMaterial({color:0x171e24});
-  const mint = new MeshBasicMaterial({color:0x91ffdb,toneMapped:false});
-  const gold = new MeshBasicMaterial({color:0xffc478,toneMapped:false});
-  function box(x:number,y:number,z:number,w:number,h:number,d:number,mat: MeshStandardMaterial | MeshBasicMaterial = ivory, angle=0) {
-    const m = new Mesh(new BoxGeometry(w,h,d),mat);
-    m.position.set(x,y,z);
-    m.rotation.z=angle;
-    frame.add(m);
-    return m;
+  const eye = new PerspectiveCamera();
+  const metal = (color: number) => new MeshStandardMaterial({color,roughness:0.64,metalness:0.23});
+  const light = (color: number) => new MeshBasicMaterial({color,toneMapped:false});
+  const bone=metal(0xb0a88f), steel=metal(0x3a5058), black=metal(0x142126), oak=metal(0x765035);
+  const green=light(0x90ffda), amber=light(0xffba63), white=light(0xffefd1);
+  function box(x:number,y:number,z:number,w:number,h:number,d:number,m:MeshStandardMaterial|MeshBasicMaterial,angle=0){
+    const o=new Mesh(new BoxGeometry(w,h,d),m);
+    o.position.set(x,y,z);o.rotation.z=angle;scene.add(o);return o;
   }
+  scene.add(new HemisphereLight(0xc3e1ff,0x95725c,1.05));
+  const lamp=new PointLight(0xffae65,6,6), project=new PointLight(0x55fadd,1.5,4);
+  lamp.position.set(-1.45,2.5,1.1);project.position.set(0,1.55,0);
+  scene.add(lamp,project);
+  // Floor, skylight ribs, aft door and forward observation glass.
+  box(0,-0.08,0,5,0.15,6.6,black);
+  for(let i=-5;i<=5;i++) box(i*0.41,0,0,0.395,0.035,6.5,i%3===0?steel:oak);
+  box(0,3.24,0,5,0.2,6.6,steel);
+  box(0,1.6,3.24,5,3.3,0.2,steel);
+  box(0,1.22,3.09,1.65,2.45,0.12,bone);
+  box(0,1.21,3,1.37,2.31,0.08,black);
+  box(0,2.49,2.98,1,0.035,0.06,amber);
+  box(0,0.45,-3.15,5,0.9,0.23,bone);
+  box(0,2.95,-3.15,5,0.46,0.25,steel);
+  box(0,0.92,-3,4.5,0.06,0.34,black);
   for(const side of [-1,1]){
-    box(side*1.99,0,-1.68,1.46,2.6,0.28,rubber);
-    box(side*1.33,0,-1.55,0.23,2.35,0.24,ivory);
-    box(side*1.18,0,-1.65,0.07,1.46,0.18,rim);
-    for(const sign of [-1,1]){
-      box(side*1.13,sign*0.69,-1.62,0.84,0.39,0.28,rubber,side*sign*-0.82);
-      box(side*1.16,sign*0.72,-1.46,0.77,0.32,0.21,ivory,side*sign*-0.82);
+    box(side*2.35,1.6,0,0.2,3.25,6.6,bone);
+    box(side*2,1.8,-3.15,0.64,2,0.25,steel);
+    box(side*1.61,1.86,-3,0.087,2,0.13,bone);
+    box(side*1.19,0.04,0,0.018,0.012,6.1,amber);
+    box(side*2.04,0.49,0,0.46,0.98,6,black);
+    box(side*2.04,1,0,0.53,0.045,6,oak);
+    for(let i=-2;i<=2;i++){
+      box(side*2.16,1.32,i*1.42,0.18,2.64,0.13,steel);
+      box(side*1.88,2.79,i*1.42,0.21,1.02,0.16,steel,side*0.76);
+      box(side*1.19,3.05,i*1.42,0.64,0.025,0.09,white);
     }
-    for(let i=0;i<7;i++)box(side*1.29,0.21-i*0.055,-1.418,0.096,0.02,0.04,rubber);
-    for(let i=0;i<4;i++)box(side*(0.48+i*0.09),-0.435,-0.955,0.062,0.051,0.086,i===1?gold:rim);
+    for(let i=0;i<9;i++) box(side*1.98,1.04,-2.5+0.13*i,0.18,0.04,0.08,i%3?steel:green);
   }
-  box(0,1.09,-1.62,5,0.7,0.31,ivory);
-  box(0,0.74,-1.57,2.06,0.08,0.26,rubber);
-  box(0,0.716,-1.41,0.33,0.013,0.03,gold);
-  box(0,-0.98,-1.4,5,1.09,0.6,rubber);
-  box(0,-0.66,-1.15,3.1,0.38,0.45,ivory);
-  box(0,-0.51,-1.13,0.91,0.47,0.24,rim);
-  box(0,-0.51,-1,0.86,0.43,0.08,ivory);
-  box(0,-0.49,-0.95,0.68,0.318,0.05,rubber);
-  for(let i=0;i<8;i++)box(-0.26+i*0.027,-0.368,-0.922,0.017,0.007,0.01,i<5?mint:rim);
-  for(const side of [-1,1]){
-    const knob=new Mesh(new CylinderGeometry(0.025,0.027,0.05,12),rim);
-    knob.rotation.x=Math.PI/2;
-    knob.position.set(side*0.382,-0.396,-0.94);
-    frame.add(knob);
+  for(let i=0;i<11;i++)box(-2,1.16,0.14+i*0.094,0.25,0.26+0.1*Math.sin(i),0.08,[oak,steel,bone][i%3]);
+  function drum(y:number,r:number,h:number,m:MeshStandardMaterial){
+    const o=new Mesh(new CylinderGeometry(r,r*0.97,h,48),m);
+    o.position.y=y;scene.add(o);
   }
-  return {scene,draw(renderer:WebGLRenderer,aspect:number,t:number){
-    eye.aspect=aspect;
-    eye.updateProjectionMatrix();
-    frame.scale.x=Math.min(1,aspect/1.35);
-    screen.intensity=0.38+0.035*Math.sin(t*1.7);
+  drum(0.43,0.42,0.86,steel);drum(0.84,0.93,0.14,bone);drum(0.92,0.87,0.04,black);
+  for(const r of [0.26,0.49,0.71,0.83]){
+    const ring=new Mesh(new TorusGeometry(r,r===0.83?0.009:0.002,5,72),r===0.83?green:steel);
+    ring.rotation.x=Math.PI/2;ring.position.y=0.95;scene.add(ring);
+  }
+  const sky=new Group();scene.add(sky);
+  const stars=[[-0.52,1.17,0.11],[-0.38,1.55,-0.14],[0.01,1.83,0.04],[0.44,1.61,-0.19],[0.58,1.25,0.14],[0.04,1.38,0.36]].map(v=>new Vector3(...v));
+  const haze=new MeshBasicMaterial({color:0x5cffe0,transparent:true,opacity:0.16,blending:AdditiveBlending,depthWrite:false});
+  stars.forEach((v,i)=>{
+    for(const [size,mat] of [[0.031,i===2?amber:white],[0.083,haze]] as const){
+      const orb=new Mesh(new SphereGeometry(size,12,8),mat);orb.position.copy(v);sky.add(orb);
+    }
+  });
+  sky.add(new Line(new BufferGeometry().setFromPoints([...stars,stars[0]]),new LineBasicMaterial({color:0x82e7db,transparent:true,opacity:0.67})));
+  return {scene,draw(renderer:WebGLRenderer,camera:PerspectiveCamera,t:number){
+    eye.copy(camera);eye.position.copy(camera.position);
+    sky.rotation.y=t*0.085;sky.position.y=0.025*Math.sin(t*1.3);
     const old=renderer.autoClear;
-    renderer.autoClear=false;
-    renderer.clearDepth();
-    renderer.render(scene,eye);
-    renderer.autoClear=old;
+    renderer.autoClear=false;renderer.clearDepth();renderer.render(scene,eye);renderer.autoClear=old;
   }};
 }

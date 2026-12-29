@@ -1,0 +1,25 @@
+dialog.vision{--ivory:#ffebce;--mint:#9de7d7;position:fixed;inset:0;margin:auto;padding:clamp(18px,4vw,60px);width:min(1200px,96vw);height:min(840px,94dvh);max-width:100%;max-height:100%;border:1px solid #94ddcc4d;border-radius:24px;background:radial-gradient(ellipse at 25% 45%,#15384bd9,transparent 56%),linear-gradient(138deg,#091723f7,#03101af5);color:var(--ivory);font:17px/1.5 Georgia,serif;user-select:text;pointer-events:auto;overflow:auto;color-scheme:dark}
+.vision::backdrop{background:#020d179c;backdrop-filter:blur(5px)}
+.vision header,.vision .v-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.vision header{justify-content:space-between;border-bottom:1px solid #acdcce29;padding-bottom:15px}
+.vision h1,.vision h2{font:normal clamp(26px,3vw,42px)/1.15 Georgia;margin:4px 0}
+.vision h2{font-size:clamp(32px,4vw,56px);margin-bottom:20px}
+.vision small,.vision .v-note{font:11px/1.5 system-ui;letter-spacing:.2em;text-transform:uppercase;color:var(--mint)}
+.vision .v-note{font-size:12px;letter-spacing:0;text-transform:none;color:#adbfca;margin-top:24px}
+.vision button{cursor:pointer;font:14px system-ui;border:1px solid #8cbeaf55;border-radius:30px;padding:10px 16px;background:transparent;color:inherit}
+.vision button:hover,.vision button:focus-visible{border-color:var(--mint)}
+.vision button.v-primary{background:var(--ivory);color:#112433}
+.vision button:disabled{opacity:.45}
+.vision-body{display:grid;grid-template-columns:55% 45%;align-items:center;min-height:82%}
+.vision .chart{position:relative;width:100%;max-width:64vh;aspect-ratio:1;margin:auto}
+.chart svg{width:100%;height:100%}
+.vision button.v-star{position:absolute;transform:translate(-50%,-14px);display:grid;justify-items:center;gap:12px;padding:8px 3px;font:clamp(13px,1.45vw,19px) Georgia;border:none;text-shadow:0 1px 6px #001;}
+.v-star i{width:10px;height:10px;border-radius:100%;background:#d4eafa;box-shadow:0 0 8px #defaff,0 0 25px #40a9ff}
+.v-star i.charted{background:#9affcc;box-shadow:0 0 12px #58ffc7,0 0 30px #32fdc5}
+.v-star[aria-pressed=true] i,.v-star:hover i{background:#fff2cb;box-shadow:0 0 0 7px #ffcd6925,0 0 0 8px #ffe5b1aa,0 0 28px 5px #ffc777a0}
+.vision article{padding:24px 0 24px 9%;overflow-wrap:anywhere}
+.vision p{white-space:pre-wrap;margin:8px 0 25px}
+.vision .v-scene{font:italic clamp(20px,2vw,28px)/1.5 Georgia}
+.vision article section{border-top:1px solid #acdcce29;margin-top:20px;padding-top:18px}
+.vision textarea{display:block;width:100%;background:#0003;color:var(--ivory);border:1px solid #8ac7c560;border-radius:9px;padding:10px 14px;font:17px/1.5 Georgia;margin:9px 0 18px;resize:vertical}
+@media(max-width:760px){.vision-body{display:block}.vision .chart{max-width:350px}.vision article{padding:0 4px 22px}.vision header button{font-size:12px;padding:8px}.vision h2{margin-bottom:10px}.vision .chart{margin-bottom:-12px}}

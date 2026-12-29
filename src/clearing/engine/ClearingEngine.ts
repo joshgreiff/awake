@@ -188,10 +188,40 @@ export class ClearingEngine {
   private cabin?: ReturnType<typeof createCabin>;
   private inside = false;
 
+  private outside = { x: 0, z: 0, yaw: 0, pitch: 0 };
+  private windowCamera = new PerspectiveCamera();
+
+  get atHatch() {
+    const {x,z}=this.controller.position, hatch=this.hollow.panelSpot;
+    return !this.inside && Math.hypot(x-hatch.x,z-hatch.z)<2.5;
+  }
+
+  get atTable() {
+    const {x,z}=this.controller.position;
+    return this.inside && Math.hypot(x,z)<2.02;
+  }
+
+  goToHatch() {
+    const {x,z}=this.hollow.panelSpot;
+    const angle=Math.atan2(x-25.5,z-7.5);
+    this.controller.teleport(x,z,angle,-0.21);
+  }
+
   setCabin(on: boolean): void {
+    const c=this.controller;
+    if(on===this.inside || c.state!=='walking') return;
+    if(on) this.outside={...c.position,yaw:c.yaw,pitch:c.pitch};
+    c.indoors=on;
+    if(on) c.teleport(0,2.47,0,-0.12);
+    else {
+      const {x,z,yaw,pitch}=this.outside;
+      c.teleport(x,z,yaw,pitch);
+    }
+    c.clearInput();
+    this.audio?.chime(0.3);
     if (on && !this.cabin) this.cabin = createCabin();
     this.inside = on;
-    this.setPaused(on);
+    this.setPaused(false);
   }
 
   setAudio(audio: ClearingAudio | null): void {
@@ -211,7 +241,7 @@ export class ClearingEngine {
 
   /** F / tap: interact with whatever is close, otherwise sit or stand. */
   primaryAction(): boolean {
-    if (!this.exploring || this.paused) return false;
+    if (this.inside || !this.exploring || this.paused) return false;
     if (this.interaction && this.controller.state === 'walking') {
       this.story.use(this.interaction.id);
       this.interaction = null;
@@ -250,7 +280,7 @@ export class ClearingEngine {
 
   /** Sit on the nearby log, or stand if already seated. Returns false if nothing happened. */
   toggleSeat(): boolean {
-    if (!this.exploring || this.paused) return false;
+    if (this.inside || !this.exploring || this.paused) return false;
     const state = this.controller.state;
     if (state === 'seated' || state === 'sitting') {
       this.controller.stand();
@@ -381,53 +411,70 @@ export class ClearingEngine {
     this.story.update(dt, {
       x: pos.x,
       z: pos.z,
-      exploring: this.exploring && !this.paused,
+      exploring: this.exploring && !this.paused && !this.inside,
       seated: state === 'seated',
     });
     this.updateInteraction();
 
-    this.fire.update(t, dt, this.camera);
-    this.sky.update(t, dt, this.camera);
-    this.skylight.update(t, dt, this.camera);
-    this.hollow.update(t, dt, this.camera);
+    // The forward window looks back over the live fire, with parallax as you walk.
+    const view=this.inside ? this.windowCamera : this.camera;
+    if(this.inside){
+      view.copy(this.camera);
+      view.position.z+=7;
+      view.position.y+=1.25;
+    }
+    this.fire.update(t, dt, view);
+    this.sky.update(t, dt, view);
+    this.skylight.update(t, dt, view);
+    this.hollow.update(t, dt, view);
     this.fireflies.update(t);
-    if (this.mist.group.visible) this.mist.update(t, this.camera);
+    if (this.mist.group.visible) this.mist.update(t, view);
     this.grassUniforms.uTime.value = t;
-    this.camera.updateMatrixWorld();
+    view.updateMatrixWorld();
     this.fireView
       .set(0, this.fire.group.position.y + 0.9, 0)
-      .applyMatrix4(this.camera.matrixWorldInverse);
+      .applyMatrix4(view.matrixWorldInverse);
     this.grassUniforms.uFireView.value.copy(this.fireView);
     this.pond.update(t, this.fire.intensity);
 
     if (this.audio) {
-      this.camera.getWorldDirection(this.forward);
+      view.getWorldDirection(this.forward);
       this.audio.setFireLevel(this.fire.intensity);
       this.audio.updateListener({
-        x: this.camera.position.x,
-        y: this.camera.position.y,
-        z: this.camera.position.z,
+        x: view.position.x,
+        y: view.position.y,
+        z: view.position.z,
         fx: this.forward.x,
         fy: this.forward.y,
         fz: this.forward.z,
       });
     }
 
-    this.renderer.render(this.scene, this.camera);
-    if (this.inside) this.cabin?.draw(this.renderer, this.camera.aspect, t);
+    this.renderer.render(this.scene, view);
+    if (this.inside) this.cabin?.draw(this.renderer, this.camera, this.opts.reducedMotion ? 0 : t);
     this.adapt(dt);
   };
 
+  private cue = '';
   private updateInteraction(): void {
+    if (this.inside) {
+      this.interaction=null;
+      const cue=this.atTable?'Open Master Vision':'Walk toward the stars';
+      if (cue!==this.cue) this.opts.onNearInteraction(cue);
+      this.cue=cue;
+      return;
+    }
     const canAct = this.exploring && !this.paused && this.controller.state === 'walking';
     const pos = this.controller.position;
     const next = canAct ? this.story.nearest(pos.x, pos.z) : null;
-    if (next?.id !== this.interaction?.id) this.opts.onNearInteraction(next?.label ?? null);
+    const cue = canAct && this.atHatch && (!next || next.id==='panel') ? 'Enter the ship' : next?.label ?? '';
+    if(cue!==this.cue) this.opts.onNearInteraction(cue||null);
+    this.cue=cue;
     this.interaction = next;
   }
 
   private updateNearSeat(): void {
-    const canSit = this.exploring && this.controller.state === 'walking';
+    const canSit = !this.inside && this.exploring && this.controller.state === 'walking';
     const pos = this.controller.position;
     const seat = canSit ? nearestSeat(pos.x, pos.z) : null;
     if ((seat === null) !== (this.nearSeat === null)) this.opts.onNearSeat(seat !== null);
