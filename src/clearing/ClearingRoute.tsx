@@ -35,6 +35,7 @@ export default function ClearingRoute() {
   const [forced3D, setForced3D] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
   const [quality, setQuality] = useState<QualityMode>('auto');
+  const [inCabin, setInCabin] = useState(false);
   const [locked, setLocked] = useState(false);
   const [hasMoved, setHasMoved] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
@@ -113,6 +114,7 @@ export default function ClearingRoute() {
       engineRef.current = null;
       setNearSeat(false);
       setSeatState('walking');
+      setInCabin(false);
       setJournalOpen(false);
       setInteraction(null);
     };
@@ -217,8 +219,17 @@ export default function ClearingRoute() {
     setView('intro');
   }, []);
 
+  const toggleCabin = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine || journalOpenRef.current || viewRef.current !== 'exploring') return;
+    setShowHelp(false);
+    engine.setCabin(!inCabin);
+    setInCabin(!inCabin);
+    if (inCabin && !touch) engine.requestLock();
+  }, [inCabin, touch]);
+
   const openJournal = useCallback(() => {
-    if (seatStateRef.current !== 'seated' || journalOpenRef.current) return;
+    if (viewRef.current !== 'exploring' || journalOpenRef.current) return;
     engineRef.current?.setPaused(true);
     setShowHelp(false);
     setJournalOpen(true);
@@ -232,13 +243,13 @@ export default function ClearingRoute() {
     const engine = engineRef.current;
     setJournalOpen(false);
     if (!engine) return;
-    engine.setPaused(false);
+    engine.setPaused(inCabin);
     if (releasePending.current) {
       releasePending.current = false;
-      engine.releaseEmbers();
+      if (!inCabin) engine.releaseEmbers();
     }
-    if (relock && !touch) engine.requestLock();
-  }, [touch]);
+    if (relock && !touch && !inCabin) engine.requestLock();
+  }, [touch, inCabin]);
 
   const onEntrySaved = useCallback(() => {
     releasePending.current = true;
@@ -267,14 +278,16 @@ export default function ClearingRoute() {
       if (isEditableTarget(e.target) || e.repeat) return;
       const seated = seatStateRef.current === 'seated' || seatStateRef.current === 'sitting';
       if (e.code === 'KeyM') toggleSound();
+      else if (e.code === 'KeyC') toggleCabin();
       else if (e.code === 'KeyH' || e.key === '?') setShowHelp((v) => !v);
       else if (e.code === 'Escape') {
         if (showHelpRef.current) setShowHelp(false);
-        else if (seated) engineRef.current?.stand();
+        else if (inCabin) toggleCabin();
+        else if (seated && !locked) engineRef.current?.stand();
       } else if (e.code === 'KeyF' && viewRef.current === 'exploring') {
         e.preventDefault();
         toggleSeat();
-      } else if (e.code === 'KeyJ' && seatStateRef.current === 'seated') {
+      } else if (e.code === 'KeyJ' && viewRef.current === 'exploring') {
         // Keep the keystroke from landing in the journal as it gains focus.
         e.preventDefault();
         openJournal();
@@ -282,7 +295,7 @@ export default function ClearingRoute() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [toggleSound, stepIn, support, forced3D, closeJournal, openJournal, toggleSeat]);
+  }, [toggleSound, stepIn, support, forced3D, closeJournal, openJournal, toggleSeat, toggleCabin, inCabin, locked]);
 
   const cycleQuality = () => {
     setQuality((q) => (q === 'auto' ? 'high' : q === 'high' ? 'low' : 'auto'));
@@ -324,6 +337,14 @@ export default function ClearingRoute() {
       <div className="clearing-grain" />
 
       <div className="clearing-ui pointer-events-none absolute inset-0">
+        {view === 'exploring' && !journalOpen && !showHelp && (
+          <div className="pointer-events-auto absolute left-3 top-14 flex flex-col gap-2 text-xs sm:left-5 sm:top-16 sm:flex-row sm:text-sm">
+            <button type="button" onClick={toggleCabin} className="clearing-button rounded-full px-3 py-1.5" aria-pressed={inCabin}>
+              {inCabin ? 'Return' : 'Cabin'}
+            </button>
+            {!inCabin && <button type="button" onClick={openJournal} className="clearing-button rounded-full px-3 py-1.5">Journal</button>}
+          </div>
+        )}
         <div className="pointer-events-auto absolute right-3 top-3 flex items-center gap-2 text-xs sm:right-5 sm:top-5 sm:text-sm">
           <button
             type="button"
@@ -368,22 +389,19 @@ export default function ClearingRoute() {
         {view === 'intro' && (
           <div className="clearing-intro-bg clearing-fade pointer-events-auto absolute inset-0 flex items-end justify-center px-6 pb-8 sm:pb-12">
             <div className="max-w-lg text-center">
-              <p className="mb-2 text-[11px] uppercase tracking-[0.35em] text-[#f3eadb]/55">
-                Awake · prototype
-              </p>
-              <h1
-                className="mb-3 text-4xl font-normal text-[#fbf2e4] sm:text-5xl"
-                style={{ fontFamily: "'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif" }}
-              >
-                The Clearing
+              <div aria-hidden="true" style={{ width: 46, margin: '0 auto 12px' }}>
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 60" fill="#F6E6CD"><circle cx="32" cy="9" r="7"/><path d="M1 58 32 24 63 58 32 32Z"/></svg>
+              </div>
+              <h1 className="mb-3 font-normal" style={{ fontSize: 'clamp(28px, 6vw, 48px)', color: '#F6E6CD', letterSpacing: '0.34em', paddingLeft: '0.34em', lineHeight: 1.1 }}>
+                AWAKE
               </h1>
               <p
                 className="mb-6 text-base leading-relaxed text-[#f3eadb]/80 sm:text-lg"
                 style={{ fontFamily: "'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif" }}
               >
                 {returning
-                  ? 'The fire is still going. You don’t remember leaving it. Stay as long as you like.'
-                  : 'A small clearing at the edge of the forest. Someone left the fire going. There is nothing to do here. Stay as long as you like.'}
+                  ? 'The fire is still going.'
+                  : 'Someone left the fire going.'}
               </p>
 
               {support === 'slow' && !forced3D ? (
@@ -441,11 +459,12 @@ export default function ClearingRoute() {
           </div>
         )}
 
-        {view === 'exploring' && !touch && !locked && !showHelp && !journalOpen && (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <div className="clearing-hint rounded-full px-4 py-2 text-sm text-[#f3eadb]/85">
-              Click to look around
-            </div>
+        {view === 'exploring' && inCabin && !journalOpen && !showHelp && (
+          <div className="absolute inset-x-0 bottom-[5%] text-center font-mono text-xs text-[#9affe0]">
+            <div className="mb-2 tracking-widest">AWAKE / 01</div>
+            <button type="button" onClick={openJournal} className="pointer-events-auto rounded-full border border-[#82dbba] bg-[#06171b] px-4 py-2">
+              Field journal
+            </button>
           </div>
         )}
 
@@ -459,7 +478,7 @@ export default function ClearingRoute() {
           </div>
         )}
 
-        {view === 'exploring' && !journalOpen && !showHelp && seatState === 'walking' && (interaction || nearSeat) && (
+        {view === 'exploring' && !inCabin && !journalOpen && !showHelp && seatState === 'walking' && (interaction || nearSeat) && (
           <div className={`absolute inset-x-0 flex justify-center px-4 ${instructionsGone ? 'bottom-10' : 'bottom-24'}`}>
             {touch ? (
               <button
@@ -478,7 +497,7 @@ export default function ClearingRoute() {
           </div>
         )}
 
-        {view === 'exploring' && !journalOpen && !showHelp && seatState === 'seated' && (
+        {view === 'exploring' && !inCabin && !journalOpen && !showHelp && seatState === 'seated' && (
           <div className="absolute inset-x-0 bottom-10 flex justify-center px-4">
             {touch ? (
               <div className="flex gap-3">
@@ -515,7 +534,7 @@ export default function ClearingRoute() {
           <JournalPanel onClose={() => closeJournal(true)} onSaved={onEntrySaved} />
         )}
 
-        {view === 'exploring' && !instructionsGone && !showHelp && !journalOpen && seatState === 'walking' && (
+        {view === 'exploring' && !inCabin && !instructionsGone && !showHelp && !journalOpen && seatState === 'walking' && (
           <div
             className="absolute inset-x-0 bottom-6 flex justify-center px-4 transition-opacity duration-1000"
             style={{ opacity: hasMoved ? 0 : 1 }}
@@ -539,11 +558,12 @@ export default function ClearingRoute() {
               ) : (
                 <ul className="space-y-1.5">
                   <li><kbd className="clearing-kbd">W A S D</kbd> or arrow keys to walk</li>
-                  <li>Mouse to look (click the scene first)</li>
+                  <li>Move the mouse to look. Click the scene to resume after Esc.</li>
                   <li><kbd className="clearing-kbd">Q</kbd> <kbd className="clearing-kbd">E</kbd> or ← → to turn without a mouse</li>
                   <li><kbd className="clearing-kbd">Shift</kbd> to wander faster</li>
                   <li><kbd className="clearing-kbd">F</kbd> near a log to sit by the fire, again to stand, or to look at something closely</li>
-                  <li><kbd className="clearing-kbd">J</kbd> while seated to open your journal</li>
+                  <li><kbd className="clearing-kbd">J</kbd> to open your journal</li>
+                  <li><kbd className="clearing-kbd">C</kbd> enter or leave the cabin</li>
                   <li><kbd className="clearing-kbd">Esc</kbd> to free the cursor, then to stand</li>
                 </ul>
               )}

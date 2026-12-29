@@ -4,10 +4,10 @@ import { fbm, smoothstep, valueNoise } from './noise';
 export const FIRE_POS = new Vector3(0, 0, 0);
 
 /** You arrive just inside the tree line, facing the fire and the moon beyond it. */
-export const SPAWN = { x: 1.1, z: 11.4, yaw: 0.04, pitch: -0.03 };
+export const SPAWN = { x: -1.2, z: 5.9, yaw: -0.045, pitch: 0.015 };
 
 /** Low over the gap in the trees, slightly left of the fire. */
-export const MOON_DIR = new Vector3(-0.16, 0.16, -0.97).normalize();
+export const MOON_DIR = new Vector3(-0.20, 0.29, -0.97).normalize();
 
 export const CLEARING_RADIUS = 13.5;
 export const WALK_RADIUS = 36;

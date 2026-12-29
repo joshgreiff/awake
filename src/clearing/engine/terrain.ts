@@ -35,11 +35,11 @@ export function createGround(): Mesh {
 
   const ash = new Color('#2e2622');
   const dirt = new Color('#3b3226');
-  const grassA = new Color('#2b3c25');
-  const grassB = new Color('#3a4b2c');
+  const grassA = new Color('#324a37');
+  const grassB = new Color('#52613b');
   const needles = new Color('#26241b');
   const needlesB = new Color('#2f2c20');
-  const meadow = new Color('#324329');
+  const meadow = new Color('#415a43');
   const mud = new Color('#1d1f16');
   const lichen = new Color('#3c4844');
   const char = new Color('#161311');
@@ -77,7 +77,7 @@ export function createGround(): Mesh {
     const ashW = 1 - smoothstep(0.6, 1.35, r);
     tmp.lerp(ash, ashW);
 
-    const shade = 0.82 + speck * 0.3;
+    const shade = 0.88 + speck * 0.19;
     colors[i * 3] = tmp.r * shade;
     colors[i * 3 + 1] = tmp.g * shade;
     colors[i * 3 + 2] = tmp.b * shade;
@@ -86,7 +86,7 @@ export function createGround(): Mesh {
   geo.setAttribute('color', new BufferAttribute(colors, 3));
   geo.computeVertexNormals();
 
-  const mesh = new Mesh(geo, new MeshLambertMaterial({ vertexColors: true }));
+  const mesh = new Mesh(geo, new MeshLambertMaterial({ vertexColors: true, flatShading: true }));
   mesh.name = 'ground';
   mesh.receiveShadow = true;
   return mesh;
@@ -221,8 +221,8 @@ export function createGrass(
     const pd = Math.hypot(x - POND.x, z - POND.z);
     const reedy = 1 - smoothstep(POND.r * 0.95, POND.r * 1.6, pd);
     const tall =
-      (0.26 + rng() * 0.34 + meadow * 0.3 * rng() + reedy * (0.5 + rng() * 0.6)) * (1 - hollow * 0.45);
-    const wide = 0.055 + rng() * 0.04 - reedy * 0.02;
+      (0.17 + rng() * 0.31 + meadow * 0.3 * rng() + reedy * (0.5 + rng() * 0.6)) * (1 - hollow * 0.45);
+    const wide = 0.029 + rng() * 0.032 - reedy * 0.008;
     e.set((rng() - 0.5) * 0.35, rng() * Math.PI * 2, (rng() - 0.5) * 0.25);
     q.setFromEuler(e);
     p.set(x, heightAt(x, z) - 0.02, z);

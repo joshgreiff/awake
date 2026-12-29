@@ -17,6 +17,7 @@ import {
   ShaderMaterial,
 } from 'three';
 import { ColliderGrid, FIRE_POS, heightAt } from './layout';
+import { jitterVertices } from './forest';
 import { mulberry32, valueNoise } from './noise';
 
 export interface FireBuild {
@@ -49,7 +50,7 @@ export function createFire(colliders: ColliderGrid): FireBuild {
 
   colliders.add({ x: FIRE_POS.x, z: FIRE_POS.z, r: 1.25 });
 
-  const stoneGeo = new DodecahedronGeometry(0.2, 0);
+  const stoneGeo = jitterVertices(new DodecahedronGeometry(0.2, 1), 0.024, 804);
   const stoneMat = new MeshLambertMaterial({ color: '#4a4a4e', flatShading: true });
   const stones = 12;
   for (let i = 0; i < stones; i++) {
@@ -58,7 +59,7 @@ export function createFire(colliders: ColliderGrid): FireBuild {
     const r = 0.95 + rng() * 0.08;
     s.position.set(Math.sin(a) * r, 0.06, Math.cos(a) * r);
     s.scale.set(0.9 + rng() * 0.6, 0.6 + rng() * 0.4, 0.9 + rng() * 0.5);
-    s.rotation.set(rng() * 3, rng() * 3, rng() * 3);
+    s.rotation.set((rng()-0.5)*0.55, rng()*6, (rng()-0.5)*0.55);
     s.castShadow = true;
     group.add(s);
   }
@@ -68,7 +69,7 @@ export function createFire(colliders: ColliderGrid): FireBuild {
     emissive: new Color('#ff4d12'),
     emissiveIntensity: 0.3,
   });
-  const logGeo = new CylinderGeometry(0.075, 0.095, 1.05, 7);
+  const logGeo = new CylinderGeometry(0.075, 0.095, 1.05, 11);
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + 0.3;
     const log = new Mesh(logGeo, charMat);

@@ -68,7 +68,8 @@ export class FirstPersonController {
   private bobPhase = 0;
   private locked = false;
   private dragging = false;
-  private pointerLockFailed = false;
+  private freeLook = false;
+  private lastMouse: { x: number; y: number } | null = null;
   private movedOnce = false;
   private targetYaw = SPAWN.yaw;
   private targetPitch = SPAWN.pitch;
@@ -128,23 +129,22 @@ export class FirstPersonController {
   }
 
   requestLock(): void {
-    if (this.opts.touch || this.pointerLockFailed) return;
-    const el = this.dom as HTMLElement & {
-      requestPointerLock(options?: { unadjustedMovement?: boolean }): Promise<void> | void;
-    };
+    if (!this.enabled || this.locked) return;
+    // Look immediately even if the embed denies capture or delays the answer.
+    this.freeLook = true;
+    this.lastMouse = null;
     try {
-      const result = el.requestPointerLock();
-      if (result && typeof (result as Promise<void>).catch === 'function') {
-        (result as Promise<void>).catch(() => {
-          this.pointerLockFailed = true;
-        });
-      }
+      const pending = this.dom.requestPointerLock?.();
+      if (pending) void pending.catch(this.onLockError);
     } catch {
-      this.pointerLockFailed = true;
+      this.onLockError();
     }
   }
 
   releaseLock(): void {
+    this.freeLook = false;
+    this.lastMouse = null;
+    this.dragging = false;
     if (document.pointerLockElement === this.dom) document.exitPointerLock();
   }
 
@@ -241,6 +241,12 @@ export class FirstPersonController {
       this.opts.onFirstMove();
     }
 
+    // On a restricted desktop, holding at the edge can still turn a full circle.
+    if (this.enabled && this.dragging && !this.locked && this.lastMouse) {
+      const rect = this.dom.getBoundingClientRect();
+      if (this.lastMouse.x <= rect.left + 10) turn += 1;
+      if (this.lastMouse.x >= rect.right - 10) turn -= 1;
+    }
     this.targetYaw += turn * KEY_TURN_SPEED * dt;
     if (this.opts.touch) {
       const k = 1 - Math.exp(-dt * 18);
@@ -391,6 +397,7 @@ export class FirstPersonController {
     if (!this.enabled) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (isEditableTarget(e.target)) return;
+    if (e.code === 'Escape') this.releaseLock();
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     if (this.seatState === 'seated' && MOVE_KEYS.has(e.code)) this.stand();
     if (this.seatState === 'sitting' || this.seatState === 'standing') return;
@@ -402,25 +409,35 @@ export class FirstPersonController {
   };
 
   private onBlur = () => {
-    this.keys.clear();
-    this.dragging = false;
+    this.clearInput();
+    this.freeLook = false;
+    this.lastMouse = null;
   };
 
   private onLockChange = () => {
+    const wasLocked = this.locked;
     this.locked = document.pointerLockElement === this.dom;
-    if (!this.locked) this.keys.clear();
+    this.lastMouse = null;
+    if (this.locked && !this.enabled) this.releaseLock();
+    if (wasLocked && !this.locked) {
+      this.keys.clear();
+      this.freeLook = false;
+      this.dragging = false;
+    }
     this.opts.onLockChange(this.locked);
   };
 
   private onLockError = () => {
-    this.pointerLockFailed = true;
+    // Keep the already active unlocked fallback, without restarting after Escape.
+    this.lastMouse = null;
   };
 
   private onMouseDown = (e: MouseEvent) => {
-    if (!this.enabled || this.opts.touch) return;
+    if (!this.enabled || e.button !== 0) return;
     if (!this.locked) {
-      if (this.pointerLockFailed) this.dragging = true;
-      else this.requestLock();
+      this.requestLock();
+      this.dragging = true;
+      this.lastMouse = { x: e.clientX, y: e.clientY };
     }
     e.preventDefault();
   };
@@ -431,10 +448,20 @@ export class FirstPersonController {
 
   private onMouseMove = (e: MouseEvent) => {
     if (!this.enabled) return;
-    if (!this.locked && !this.dragging) return;
-    const dx = Math.max(-150, Math.min(150, e.movementX));
-    const dy = Math.max(-150, Math.min(150, e.movementY));
-    this.applyLook(dx, dy, MOUSE_SENSITIVITY);
+    let dx = e.movementX, dy = e.movementY;
+    if (!this.locked) {
+      if (!this.freeLook || (!this.dragging && e.target !== this.dom)) {
+        this.lastMouse = null;
+        return;
+      }
+      const last = this.lastMouse;
+      this.lastMouse = { x: e.clientX, y: e.clientY };
+      if (!last) return;
+      dx = e.clientX - last.x;
+      dy = e.clientY - last.y;
+    }
+    const limit = (v: number) => Math.max(-150, Math.min(150, v || 0));
+    this.applyLook(limit(dx), limit(dy), this.locked ? MOUSE_SENSITIVITY : 0.0045);
   };
 
   private onPointerDown = (e: PointerEvent) => {

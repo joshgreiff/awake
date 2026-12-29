@@ -1,3 +1,4 @@
+import { createCabin } from './cabin';
 import {
   ACESFilmicToneMapping,
   Color,
@@ -128,8 +129,8 @@ export class ClearingEngine {
       FOG_DENSITY,
     );
 
-    this.scene.add(new HemisphereLight(new Color('#34467a'), new Color('#110f0c'), 0.4));
-    const moonLight = new DirectionalLight(new Color('#aebde8'), 1.7);
+    this.scene.add(new HemisphereLight(new Color('#466691'), new Color('#110f0c'), 0.4));
+    const moonLight = new DirectionalLight(new Color('#b1cbea'), 1.7);
     moonLight.position.copy(MOON_DIR).multiplyScalar(100);
     this.scene.add(moonLight);
 
@@ -182,6 +183,15 @@ export class ClearingEngine {
 
     this.renderer.compile(this.scene, this.camera);
     this.renderer.setAnimationLoop(this.frame);
+  }
+
+  private cabin?: ReturnType<typeof createCabin>;
+  private inside = false;
+
+  setCabin(on: boolean): void {
+    if (on && !this.cabin) this.cabin = createCabin();
+    this.inside = on;
+    this.setPaused(on);
   }
 
   setAudio(audio: ClearingAudio | null): void {
@@ -287,7 +297,7 @@ export class ClearingEngine {
     this.resizeObserver.disconnect();
     this.controller.dispose();
     this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
-    this.scene.traverse((obj) => {
+    for (const root of [this.scene, this.cabin?.scene]) root?.traverse((obj) => {
       const mesh = obj as unknown as {
         geometry?: { dispose(): void };
         material?: { dispose(): void } | { dispose(): void }[];
@@ -404,6 +414,7 @@ export class ClearingEngine {
     }
 
     this.renderer.render(this.scene, this.camera);
+    if (this.inside) this.cabin?.draw(this.renderer, this.camera.aspect, t);
     this.adapt(dt);
   };
 

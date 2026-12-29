@@ -90,7 +90,7 @@ export function createHollow(colliders: ColliderGrid): HollowBuild {
   group.name = 'hollow';
 
   // ---------------------------------------------------------------- hull
-  const hullMat = new MeshLambertMaterial({ color: '#5a6069', flatShading: true });
+  const hullMat = new MeshLambertMaterial({ color: '#89877e', flatShading: true });
   const scorchMat = new MeshLambertMaterial({ color: '#2a2827', flatShading: true });
   const darkMat = new MeshLambertMaterial({ color: '#0d1013', side: BackSide });
   const ribMat = new MeshLambertMaterial({ color: '#4c525b', flatShading: true });
@@ -172,7 +172,7 @@ export function createHollow(colliders: ColliderGrid): HollowBuild {
         float scan = 0.85 + 0.15 * sin(p.y * 160.0 + uTime * 6.0);
         float lit = glyph * rowGap * scan * uLit;
         float wake = 0.5 + 0.5 * sin(uTime * 0.9);
-        vec3 col = vec3(0.03, 0.09, 0.11) * (idle * 3.0 + wake * 0.6) + vec3(0.4, 0.85, 1.0) * lit * 0.9;
+        vec3 col = vec3(0.03, 0.09, 0.11) * (idle * 3.0 + wake * 0.6) + vec3(0.51, 0.95, 0.80) * lit * 0.9;
         col += vec3(0.05, 0.12, 0.15) * uLit;
         gl_FragColor = vec4(col * edge, 1.0);
       }
@@ -195,7 +195,7 @@ export function createHollow(colliders: ColliderGrid): HollowBuild {
   const beacon = new Vector3(2.4, 1.45, 0);
 
   // Cold spill from the strips; no shadows, so it stays cheap.
-  const coldLight = new PointLight(new Color('#7fd6ff'), 5, 11, 2);
+  const coldLight = new PointLight(new Color('#83f2cd'), 5, 11, 2);
   coldLight.position.set(-0.4, 1.9, 1.6);
   hull.add(coldLight);
 
@@ -217,7 +217,14 @@ export function createHollow(colliders: ColliderGrid): HollowBuild {
   }
 
   // ---------------------------------------------------------------- debris and fallen trees
-  const plateGeo = new BoxGeometry(1, 0.04, 1);
+  const plateGeo = new BoxGeometry(1, 0.028, 1, 5, 1, 3);
+  const plate = plateGeo.attributes.position;
+  for (let i = 0; i < plate.count; i++) {
+    const x = plate.getX(i), z = plate.getZ(i);
+    const cut = Math.max(0, Math.abs(x) + Math.abs(z) - 0.7);
+    plate.setXYZ(i, x - Math.sign(x) * cut * 0.6, plate.getY(i) + x*x*0.32 + x*z*0.16, z*(0.8+x*0.32));
+  }
+  plateGeo.computeVertexNormals();
   const plates = new InstancedMesh(plateGeo, hullMat, 14);
   const m = new Matrix4();
   const q = new Quaternion();
@@ -229,8 +236,8 @@ export function createHollow(colliders: ColliderGrid): HollowBuild {
     const c = along(d, (rng() - 0.5) * 4.4);
     p.set(c.x, heightAt(c.x, c.z) + 0.03, c.z);
     axis.set(rng() - 0.5, rng() * 0.3, rng() - 0.5).normalize();
-    q.setFromAxisAngle(axis, 0.3 + rng() * 0.9);
-    s.set(0.5 + rng() * 0.9, 1, 0.3 + rng() * 0.6);
+    q.setFromAxisAngle(axis, 0.09 + rng() * 0.52);
+    s.set(0.33 + rng() * 0.82, 1, 0.18 + rng() * 0.52);
     m.compose(p, q, s);
     plates.setMatrixAt(i, m);
   }
@@ -399,7 +406,7 @@ export function createHollow(colliders: ColliderGrid): HollowBuild {
       void main() {
         float d = length(gl_PointCoord - 0.5) * 2.0;
         float core = smoothstep(1.0, 0.0, d);
-        gl_FragColor = vec4(vec3(0.5, 0.85, 1.0) * core * core * vA * 0.9, 1.0);
+        gl_FragColor = vec4(vec3(0.51, 0.95, 0.80) * core * core * vA * 0.9, 1.0);
       }
     `,
   });
@@ -468,7 +475,7 @@ export function createHollow(colliders: ColliderGrid): HollowBuild {
   voice.visible = false;
   group.add(voice);
 
-  const stoneGeo = jitterVertices(new DodecahedronGeometry(0.6, 0), 0.18, 306);
+  const stoneGeo = jitterVertices(new DodecahedronGeometry(0.6, 1), 0.08, 306);
   const extraStones: Mesh[] = [];
   let sy = cairnTop.y;
   for (let i = 0; i < 4; i++) {
@@ -579,7 +586,7 @@ export function createHollow(colliders: ColliderGrid): HollowBuild {
         float fall = pow(1.0 - vUv.y, 2.6);
         float ripple = 0.75 + 0.25 * sin(vUv.y * 60.0 - uTime * 3.0);
         float a = uLevel * fall * pow(vRim, 1.5) * ripple;
-        gl_FragColor = vec4(vec3(0.35, 0.75, 0.95) * a * 0.85, 1.0);
+        gl_FragColor = vec4(vec3(0.42, 0.87, 0.73) * a * 0.85, 1.0);
       }
     `,
   });

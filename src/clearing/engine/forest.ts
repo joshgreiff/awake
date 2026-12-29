@@ -2,7 +2,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   Color,
-  ConeGeometry,
+  DoubleSide,
   CylinderGeometry,
   DodecahedronGeometry,
   Euler,
@@ -54,25 +54,75 @@ export function jitterVertices(geo: BufferGeometry, amount: number, seed: number
   return geo;
 }
 
-function tieredCrown(tiers: { r: number; h: number; y: number }[], seed: number, jitter: number): BufferGeometry {
-  const parts = tiers.map((t, i) => {
-    const cone = new ConeGeometry(t.r, t.h, 7, 1);
-    cone.rotateY(i * 0.7 + seed);
-    cone.translate(0, t.y, 0);
-    return cone;
+function tieredCrown(tiers: { r: number; h: number; y: number }[], seed: number, jitter: number, distant: boolean): BufferGeometry {
+  // Each pair of rim samples defines one swept branch tip and the recess beside it.
+  const random = mulberry32(seed * 111);
+  const vertices: number[] = [];
+  const indices: number[] = [];
+  tiers.forEach(({ r, h, y }, layer) => {
+    const phase = seed + layer * 2.4;
+    const n = distant ? 10 : 2 * Math.max(6, Math.round(6 + 2.5 * r));
+    const start = vertices.length / 3;
+    const top = y + h * 0.5;
+    vertices.push(jitter * (random() - 0.5), top, jitter * (random() - 0.5));
+    for (let k = 0; k < n; k++) {
+      const a = phase + (k + (random() - 0.5) * 0.4) * Math.PI * 2 / n;
+      const tip = k % 2 === 0;
+      const len = r * (tip ? 0.83 + random() * 0.29 : 0.47 + random() * 0.16);
+      const fall = h * (tip ? 0.88 + random() * 0.15 : 0.68 + random() * 0.09);
+      if (!distant) vertices.push(Math.sin(a - 0.09) * len * 0.52, top - fall * 0.68, Math.cos(a - 0.09) * len * 0.52);
+      vertices.push(Math.sin(a) * len, top - fall, Math.cos(a) * len);
+    }
+    const base = vertices.length / 3;
+    vertices.push(0, y - h * 0.19, 0);
+    for (let k = 0; k < n; k++) {
+      if (distant) {
+        const a = start + 1 + k, b = start + 1 + ((k + 1) % n);
+        indices.push(start,a,b,base,b,a);
+        continue;
+      }
+      const a = start + 1 + 2 * k;
+      const b = start + 1 + 2 * ((k + 1) % n);
+      indices.push(start,a,b, a,a+1,b, b,a+1,b+1, base,b+1,a+1);
+    }
   });
-  const merged = mergeGeometries(parts)!;
-  parts.forEach((p) => p.dispose());
-  return jitterVertices(merged, jitter, seed);
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(new Float32Array(vertices), 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
 }
 
-function trunk(rTop: number, rBottom: number, height: number, sides = 6): BufferGeometry {
+// Broad leaves fold along a raised midrib and arc back down at the ends.
+function understory(): BufferGeometry {
+  const random = mulberry32(981);
+  const vertices: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i < 23; i++) {
+    const a = i * 2.4 + random() * 0.25;
+    const r = 0.26 + random() * 0.66;
+    const h = 1.35 - r + random() * 0.3;
+    const w = 0.065 + 0.09 * random();
+    const start = vertices.length / 3;
+    for (const [t, lift, offset] of [[0,-0.33,0],[0.56,0.82,-w],[0.52,1,0],[0.56,0.82,w],[1,0.7,0]]) {
+      vertices.push(Math.sin(a)*r*t + Math.cos(a)*offset, h*lift, Math.cos(a)*r*t - Math.sin(a)*offset);
+    }
+    for (const n of [0,1,2,0,2,3,1,4,2,2,4,3]) indices.push(start+n);
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(new Float32Array(vertices), 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function trunk(rTop: number, rBottom: number, height: number, sides = 10): BufferGeometry {
   const g = new CylinderGeometry(rTop, rBottom, height, sides, 1, true);
   g.translate(0, height / 2 - 0.1, 0);
   return g;
 }
 
-function birchCrown(): BufferGeometry {
+function birchCrown(distant: boolean): BufferGeometry {
   const blobs = [
     [0, 5.4, 0, 1.2],
     [1.05, 6.1, 0.35, 1.0],
@@ -84,14 +134,14 @@ function birchCrown(): BufferGeometry {
     [0.9, 7.0, -0.2, 0.7],
   ];
   const parts = blobs.map(([x, y, z, r]) => {
-    const g = new IcosahedronGeometry(r * 0.85, 0);
+    const g = new IcosahedronGeometry(r * 0.85, distant ? 0 : 1);
     g.scale(1, 0.75, 1);
     g.translate(x * 0.7, 5.9 + (y - 5.9) * 0.8, z * 0.7);
     return g;
   });
   const merged = mergeGeometries(parts)!;
   parts.forEach((p) => p.dispose());
-  return jitterVertices(merged, 0.3, 61);
+  return jitterVertices(merged, 0.19, 61);
 }
 
 function snagGeometry(): BufferGeometry {
@@ -137,11 +187,11 @@ interface TreePlacement {
   rot: number;
 }
 
-function buildSpecies(): Record<SpeciesId, Species> {
+function buildSpecies(distant = false): Record<SpeciesId, Species> {
   const crownMat = new MeshLambertMaterial({ color: 0xffffff, flatShading: true });
   const barkMat = new MeshLambertMaterial({ color: 0xffffff });
   const conifer = (c: Color, rng: () => number) =>
-    c.setHSL(0.33 + rng() * 0.09, 0.26 + rng() * 0.16, 0.075 + rng() * 0.045);
+    c.setHSL(0.385 + rng() * 0.09, 0.26 + rng() * 0.16, 0.075 + rng() * 0.045);
   const bark = (c: Color, rng: () => number) => c.set('#3a2c22').multiplyScalar(0.85 + rng() * 0.3);
 
   return {
@@ -154,7 +204,7 @@ function buildSpecies(): Record<SpeciesId, Species> {
           { r: 0.6, h: 1.8, y: 7.9 },
         ],
         3,
-        0.32,
+        0.32, distant,
       ),
       trunk: trunk(0.14, 0.26, 2.8),
       crownMat,
@@ -167,13 +217,13 @@ function buildSpecies(): Record<SpeciesId, Species> {
       crown: tieredCrown(
         Array.from({ length: 6 }, (_, i) => ({ r: 1.5 - i * 0.21, h: 2.3, y: 2.3 + i * 1.35 })),
         7,
-        0.22,
+        0.22, distant,
       ),
       trunk: trunk(0.12, 0.22, 2.8),
       crownMat,
       trunkMat: barkMat,
       trunkRadius: 0.24,
-      crownColor: (c, rng) => c.setHSL(0.4 + rng() * 0.06, 0.22 + rng() * 0.12, 0.065 + rng() * 0.035),
+      crownColor: (c, rng) => c.setHSL(0.45 + rng() * 0.06, 0.22 + rng() * 0.12, 0.065 + rng() * 0.035),
       trunkColor: bark,
     },
     fir: {
@@ -184,7 +234,7 @@ function buildSpecies(): Record<SpeciesId, Species> {
           { r: 1.4, h: 2.6, y: 5.4 },
         ],
         11,
-        0.38,
+        0.38, distant,
       ),
       trunk: trunk(0.16, 0.3, 2.2),
       crownMat,
@@ -194,7 +244,7 @@ function buildSpecies(): Record<SpeciesId, Species> {
       trunkColor: bark,
     },
     birch: {
-      crown: birchCrown(),
+      crown: birchCrown(distant),
       trunk: jitterVertices(trunk(0.07, 0.14, 7.6, 6), 0.04, 81),
       crownMat,
       trunkMat: barkMat,
@@ -246,6 +296,7 @@ export function createForest(colliders: ColliderGrid): ForestBuild {
   const group = new Group();
   group.name = 'forest';
   const species = buildSpecies();
+  const backdrop = buildSpecies(true);
 
   colliders.add({ x: POND.x, z: POND.z, r: POND.r * 0.82 });
 
@@ -305,10 +356,15 @@ export function createForest(colliders: ColliderGrid): ForestBuild {
     colliders.blocked(x, z, pad) || ghosts.blocked(x, z, pad);
 
   for (const id of Object.keys(species) as SpeciesId[]) {
-    const sp = species[id];
+
     const list = trees.filter((t) => t.species === id);
-    for (const near of [true, false]) {
-      const items = list.filter((t) => Math.hypot(t.x, t.z) < SHADOW_RADIUS === near);
+    for (const [min, max] of [[0, SHADOW_RADIUS], [SHADOW_RADIUS, 46], [46, Infinity]]) {
+      const near = min === 0;
+      const sp = min === 46 ? backdrop[id] : species[id];
+      const items = list.filter((t) => {
+        const radius = Math.hypot(t.x, t.z);
+        return radius >= min && radius < max;
+      });
       if (items.length === 0) continue;
       const trunks = new InstancedMesh(sp.trunk, sp.trunkMat, items.length);
       const crowns = sp.crown && sp.crownMat ? new InstancedMesh(sp.crown, sp.crownMat, items.length) : null;
@@ -356,7 +412,7 @@ export function createForest(colliders: ColliderGrid): ForestBuild {
   }
 
   const rockMat = new MeshLambertMaterial({ color: 0xffffff, flatShading: true });
-  const rockGeo = jitterVertices(new DodecahedronGeometry(0.6, 0), 0.18, 33);
+  const rockGeo = jitterVertices(new DodecahedronGeometry(0.6, 1), 0.085, 33);
 
   // A small cairn by the pond: someone was here before you.
   const cairnX = POND.x + POND.r + 1.3;
@@ -382,11 +438,11 @@ export function createForest(colliders: ColliderGrid): ForestBuild {
   colliders.add({ x: cairnX, z: cairnZ, r: 0.5 });
 
   // Low shrubs along the edge and under the trees.
-  const shrubGeo = jitterVertices(new IcosahedronGeometry(0.8, 0), 0.25, 21);
+  const shrubGeo = understory();
   const shrubCount = 130;
   const shrubs = new InstancedMesh(
     shrubGeo,
-    new MeshLambertMaterial({ color: 0xffffff, flatShading: true }),
+    new MeshLambertMaterial({ color: 0xffffff, side: DoubleSide, flatShading: true }),
     shrubCount,
   );
   let placedShrubs = 0;
@@ -420,7 +476,7 @@ export function createForest(colliders: ColliderGrid): ForestBuild {
   const rocks = new InstancedMesh(rockGeo, rockMat, rockCount);
   let placedRocks = 0;
   const placeRock = (x: number, z: number, sc: number, sink: number) => {
-    e.set(rng() * 6.28, rng() * 6.28, rng() * 6.28);
+    e.set((rng()-0.5)*0.42, rng()*6.28, (rng()-0.5)*0.48);
     q.setFromEuler(e);
     p.set(x, heightAt(x, z) + sc * sink, z);
     s.set(sc * (0.9 + rng() * 0.5), sc * (0.5 + rng() * 0.35), sc * (0.9 + rng() * 0.5));
@@ -444,7 +500,7 @@ export function createForest(colliders: ColliderGrid): ForestBuild {
     const z = -Math.cos(a) * r;
     if (placementBlocked(x, z, 0.8)) continue;
     const sc = 0.4 + Math.pow(rng(), 2) * 1.5;
-    placeRock(x, z, sc, 0.12);
+    placeRock(x, z, sc, 0.035);
     if (sc > 0.7) {
       const rock = { x, z, r: sc * 0.6 };
       if (treeExcluded(x, z)) ghosts.add(rock);
@@ -458,8 +514,8 @@ export function createForest(colliders: ColliderGrid): ForestBuild {
   group.add(rocks);
 
   // Two logs to sit on, angled toward the fire.
-  const logMat = new MeshLambertMaterial({ color: '#3a2d25' });
-  const logGeo = jitterVertices(new CylinderGeometry(0.27, LOG_RADIUS, 2.6, 9, 1), 0.03, 44);
+  const logMat = new MeshLambertMaterial({ color: '#533e2c' });
+  const logGeo = jitterVertices(new CylinderGeometry(0.27, LOG_RADIUS, 2.6, 15, 1), 0.03, 44);
   for (const seat of SEATS) {
     const log = new Mesh(logGeo, logMat);
     log.scale.set(1, seat.len / 2.6, 1);

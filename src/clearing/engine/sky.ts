@@ -25,9 +25,9 @@ import { fbm, GLSL_NOISE, mulberry32 } from './noise';
  * no colour-space conversion) so they line up exactly with the scene fog colour.
  */
 export const SKY = {
-  zenith: new Vector3(0.01, 0.014, 0.036),
-  horizon: new Vector3(0.07, 0.085, 0.14),
-  fog: new Vector3(0.056, 0.068, 0.11),
+  zenith: new Vector3(0.024, 0.057, 0.13),
+  horizon: new Vector3(0.20, 0.34, 0.48),
+  fog: new Vector3(0.105, 0.195, 0.275),
   airglow: new Vector3(0.0, 0.028, 0.03),
   moonGlow: new Vector3(0.26, 0.26, 0.28),
 };
@@ -311,8 +311,8 @@ function createHills(): Group {
   const group = new Group();
   group.name = 'hills';
   const layers = [
-    { radius: 235, base: -16, amp: 34, freq: 2.2, seed: 5, color: [0.042, 0.052, 0.086] },
-    { radius: 170, base: -20, amp: 26, freq: 3.1, seed: 9, color: [0.026, 0.032, 0.055] },
+    { radius: 235, base: -8, amp: 41, freq: 2.2, seed: 5, color: [0.122, 0.216, 0.318] },
+    { radius: 170, base: -20, amp: 26, freq: 3.1, seed: 9, color: [0.061, 0.126, 0.192] },
   ];
   for (const layer of layers) {
     const n = 320;
